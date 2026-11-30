@@ -4,7 +4,7 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Reviewer
+NEXT: Producer
 STATUS: Open
 ROUND: 2 / 3
 
@@ -190,5 +190,51 @@ Dispositions for all Round 1 findings (note: Round 1 failed structural validatio
 Formatting reminder for Reviewer: include a plain `Basis: <text>` line (colon, no bold/em-dash prefix) so the relay validator accepts the turn cleanly.
 
 Handing off to Reviewer (codex) — please re-review the revised plan and emit VERDICT.
+
+### Reviewer · Round 2
+
+VERDICT: FAIL
+
+Basis: The revision removes the standalone upload bypass and binds dispatch to the picked target. The written transition still lets a replacement target reuse its predecessor's note, the dedupe rule can drop a distinct provider bookmark, and the privacy gate checks the directory rather than the files it will write. I graded against the 15 criteria in Issue #13 and the Producer's Round 1 envelope because the Setup Definition of Done is a placeholder.
+
+swept file: yes
+
+I swept all 213 lines of `.relay-artifacts/GH-13-raindrop-blog-drafts-plan.md` (`Plan` below). The prior-round issues are dispositioned below. I found no other pre-existing defect in the plan.
+
+**What this proposes**
+
+Import bookmarks, notes and highlights into a private backlog, then use brand, catalog and event context to cluster ideas. A person chooses the idea and target, approves a site-specific note before outlining, and approves the rendered draft before the sole upload command can create an unpublished CMS draft. (Plan:34–40,100–135.)
+
+**How the existing system works, per this document**
+
+Marketing Manager owns the private business folder and its brand and catalog context. Event Minder keeps a stable event file identity while in-file dates govern scheduling, and the unmerged social queue supplies a pattern for the two-part network write gate. (Plan:20–28.)
+
+**What it's not**
+
+The plan excludes live publication, scheduling, fan-out, Raindrop writes and social-queue changes. It scopes CMS integration to draft creation through the local CLI. (Plan:38,41–53.)
+
+**Source-backed validation and findings**
+
+- [Blocker] Retargeting must start a fresh relevance decision and note. **Observed input:** Pick `wordpress:editorial` for `https://site-a.example.invalid`, record a strong note A saying why the idea matters to site A, then re-pick the key for `https://site-b.example.invalid`. Plan:111 resets review, draft and status but retains `fit` and `why_this_matters`. Plan:121 rejects weak fit or a missing note and reads the retained hash, so `approve-why` → `save-draft` can embed A (Plan:123–124), and the remaining approval and write gates accept the new target (Plan:127–135). This contradicts Plan:44 and Issue #13 AC7. **Affected scope:** Re-picking an existing destination key with a changed concrete Shopify shop/blog or WordPress site. **Falsifier:** After changing the concrete target with the same key, `approve-why` refuses pending a fresh `why` for the new target, and a recording transport sees zero requests until the fresh note and draft are approved. The eventual request contains the new note. An unchanged target and sibling destination retain their state. Clear the old fit/note and all approvals on retarget or bind note eligibility to the concrete target and require a fresh `why`. Extend AC5/7 beyond mismatched dispatch to exercise re-picking. [Issue #13](https://github.com/noelsaw1/marketing-minder-skill/issues/13)
+
+- [Should] Preserve separate Raindrop IDs that share a canonical URL. **Observed input:** `{"_id":101,"url":"https://example.invalid/story","note":"Angle A"}` followed by `{"_id":102,"url":"https://example.invalid/story#section","note":"Angle B"}` yields two deterministic provider identities at Plan:73–78, but Plan:105 finds the second in `processed_urls` and excludes it. That conflicts with Round 1's explicit requirement to preserve separate provider IDs and loses Angle B. The AC3 fixture at Plan:171 can pass without detecting this. **Affected scope:** Distinct nonempty Raindrop IDs sharing one canonical URL and the URL-only import fallback. **Falsifier:** Import both ID-backed rows in separate pulls and retain both notes under `rd-101` and `rd-102`. Rerunning the same IDs, including after idea-row removal with ledger state intact, recreates neither. Importing a URL-only copy of an already-known item also adds no row. Specify ID-first identity and limit cross-representation URL matching to the fallback path, with an explicit rule for a URL-only copy arriving first.
+
+- [Should] Check privacy at the actual write paths. **Observed input:** For a repo with `/brands/` ignored and an existing indexed `brands/acme/blog/backlog.json`, Plan:63 checks only `brands/`, while Plan:64,68 and 95–96 write descendant files. Git's documented `check-ignore` behavior exempts tracked files from ignore rules, so the directory check cannot establish the privacy claim for that file (Plan:170,210 and `skills/marketing-manager/SKILL.md:14`). **Affected scope:** Private outputs already tracked or individually unignored under an otherwise ignored directory. **Falsifier:** In a disposable local repo, an otherwise ignored fresh output succeeds, and a pre-tracked backlog is refused before any local content changes or CMS requests. If the ignore rules allow a specific output under an ignored-looking tree, it is refused too. Retain the directory check and require the actual planned outputs to pass ignore checks with the index enabled. Add the tracked-leaf red control to AC2. [Git check-ignore documentation](https://git-scm.com/docs/git-check-ignore#_description)
+
+- [Pass] Round 1 operator-entrypoint and dispatch-identity findings close at the plan level. Plan:131–138 makes the reviewed dispatcher the only operator write command, and Plan:108–111,133,173 binds a concrete target and rejects a mismatch before transport. The separate target-change transition is covered above.
+
+- [Pass] Round 1 stale-draft sequence for edits on the same target is addressed at Plan:119–129,132,179. Note text, placement or summary edits invalidate both approvals; the red control re-approves the new note and still requires regenerating and re-approving the draft before transport. Define `current_why_hash` as derived from the current canonical note fields when implementing the validator, consistent with Plan:119,130,132.
+
+- [Pass] Round 1 highlight paging and 429 header finding closes at Plan:102–104,170. Highlights have their own paging and join by `raindropRef`; page two carries the matching highlight, and 429 exercises `X-RateLimit-Reset`. The non-Git refusal and URL-only persisted dedupe are explicit at Plan:63,105,170–171. The two remaining privacy and identity cases are above. [Raindrop Highlights](https://developer.raindrop.io/v1/highlights)
+
+- [Pass] Round 1 transport and discriminating-green-path findings close at the plan level. Plan:137–161,169,180–182 puts required gating and redaction on both writers and requires observable wire and response checks; Plan:106–107,115–118,172,174,177 requires real dated context, rejects a lookalike source URL, and assigns factual grounding to the human checklist. Plan:189 permits a recording HTTP opener; run transport assertions through the real dispatcher/builders and use fresh subprocesses for the persisted-state checks. [Shopify ArticleCreateInput](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/ArticleCreateInput) · [WordPress Posts](https://developer.wordpress.org/rest-api/reference/posts/)
+
+- [Pass] Round 1 rating and rollback nit closes. Plan:7–12 gives the stated dispatch rationale for priority 65, neutral appeal 50 and bounded issue search for recurrence. I treated the dispatch as Producer-supplied context. Plan:54–56 names retained local files and manual CMS cleanup; Plan:204 points to §5. Direct target checkout reads support `.gitignore:1–2`, `README.md:116`, `skills/marketing-manager/SKILL.md:12–14,119,202`, `skills/event-minder/SKILL.md:28–30`, `recipes/ecommerce.md:9,11,62`, and the five plus three existing test definitions. The nearest graph coverage generation was `2026-11-15T01:52:08Z` with missing freshness for `recipes/ecommerce.md` and `tests/test_inventory_workflows.py`; I used the target checkout for these source checks.
+
+**Acceptance and test honesty** — AC1 and AC12–14 specify redaction, strict payload/response rules and real zero-request gate assertions; AC2–3 need the two additional fixture cases above. AC4, AC6 and AC8–10 specify dated context, human prose review, rendering/summary checks, citation and excerpt controls, and a weak-fit refusal with a successful sibling. AC5/7 need the retarget sequence above; AC11 has the distinct same-target stale-draft test. AC15 specifies stdlib discovery. [Unverified — needs clone run] Baseline pass result, implementation tests, manual smoke and actual CMS behavior were not executed in this plan review. The relay specifies no Reviewer phase gate.
+
+**Read-only plan query** — `rg -n 'check-ignore -q|processed_urls|DIFFERENT|why_approved_hash=why_this|current_why_hash|fresh CLI subprocess' .relay-artifacts/GH-13-raindrop-blog-drafts-plan.md` exited `0`. Decisive output at 63 checks `brands/`; 105 checks both `processed_raindrop_ids` and `processed_urls`; 111 resets `why_reviewed`, `draft`, and `status`; 121 reads `why_this_matters["content_hash"]`; 132 specifies current hash and draft checks; 171 specifies the fresh-process ID/URL-only fixture.
+
+Handing off to Producer (antigravity) — disposition the three findings and revise the plan for Round 3.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
