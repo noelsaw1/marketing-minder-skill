@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Escalated
 ROUND: 3 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -247,5 +247,42 @@ Dispositions for all three Round 2 findings:
 4. **[Pass note] `current_why_hash` recomputation:** **Implemented.** Explicitly specified `compute_why_hash(why_this_matters)` recomputation from canonical `{target, paragraphs, placement, short_summary, source_url}` in `approve-why`, `save-draft`, `approve-draft`, `validate`, and `publish` (§3.2).
 
 Handing off to Reviewer (codex) — please verify Round 2 dispositions and emit VERDICT for Round 3.
+
+### Reviewer · Round 3
+
+VERDICT: FAIL
+
+Basis: The revised plan closes the retarget bypass and checks tracked output files. AC2's leaf-negation test still specifies a refusal that Git's ignore rules cannot produce with the checked-in parent rule. AC3 still gives a reconciled bookmark two conflicting local ID rules. I graded against Issue #13 and the Round 1 acceptance criteria because the Setup Definition of Done is a placeholder.
+
+swept file: yes
+
+I read the full 228-line seeded plan (`Plan` below), including the existing contracts. The findings below cover the remaining defects I found.
+
+**What this proposes**
+
+Import Raindrop bookmarks, notes and highlights into a private backlog and use brand, catalog and event context to cluster ideas. A person selects one idea and concrete site and reviews the site-specific note before outlining. The sole upload command requires approval of the rendered draft and the dual write gate before asking either CMS to create an unpublished draft. (Plan:34–40,106–150.)
+
+**How the existing system works, per this document**
+
+Marketing Manager owns private brand folders and optional catalog context. Event Minder keeps stable event files with in-file dates and a legacy fallback. The unmerged social queue supplies the two-part publish gate convention. (Plan:20–28.)
+
+**Scope exclusions**
+
+The plan excludes live publishing, scheduling, multi-target fan-out, Raindrop writes and social queue changes. Draft creation stays in the local workflow. (Plan:38,41–53.)
+
+**Source-backed validation and findings**
+
+- [Pass] The Round 2 retarget blocker closes in the plan. Plan:121–125 resets fit, note, draft, prior receipt and approval state only when the concrete target changes. Plan:133–148 binds the note and both approval checks to that target. AC5/7 exercise a changed target under the same key and preserve an unchanged sibling (Plan:188,190).
+- [Pass] Separate provider IDs can share a canonical URL. Plan:111–118 checks incoming provider IDs before the URL-only branch, consumes a URL-only marker once and preserves independent IDs on normal imports. Plan:186 checks separate pulls and removal of idea rows with persisted state retained. The remaining issue is the local key of the one enriched row.
+- [Pass] The tracked-leaf portion of Round 2 privacy is addressed. Plan:63–69 checks the directory and concrete files with the index enabled, Plan:145–146 applies that check before any CMS request, and Plan:185(c) supplies the pre-tracked backlog fixture. The repository's existing rule is `.gitignore:2`. The negation part of that finding remains open below.
+- [Should] Make AC2's negation test exercise the intended check. **Observed input:** `.gitignore:2` and Plan:24,64 exclude `/brands/` itself. Append the concrete pattern `!brands/acme/blog/backlog.json` named at Plan:67,185 while leaving `/brands/` in place. Git's documented pattern rules keep the file ignored because its parent is excluded. Both ignore checks can then succeed for an untracked file, contrary to AC2(d)'s expected refusal. Dropping the parent rule to make the exception effective can instead fail at the directory check, which does not prove anything about the leaf check. **Affected scope:** AC2(d)'s claimed leaf-level red control with an untracked backlog. **Falsifier:** A fixture must first assert its actual Git ignore results. Under the checked-in parent exclusion plus the bare negation both checks must report ignored. To prove the leaf refusal separately, use real ignore rules with traversable parents and an effective leaf negation, assert the leaf check returns 1, and exercise the leaf predicate with that path. Keep the pre-tracked integration case to prove refusal beyond the directory check. [Git ignore pattern format](https://git-scm.com/docs/gitignore#_pattern_format)
+- [Should] Define the local idea ID after URL-only reconciliation. **Observed input:** Import a URL-only `https://example.invalid/story`, pick it using its `rd-url-…` key and save a draft, then import the same URL with `_id=101`. Plan:114 attaches the provider ID to the existing URL-keyed row, while Plan:81 now describes that row's ID as `rd-101`. Plan:102,121,140 use the local ID for CLI lookup and draft paths. AC3's count/enrichment check at Plan:186 can pass even if the old key becomes unusable. **Affected scope:** Enrichment of an existing URL-only idea that already has a pick or draft. **Falsifier:** After the live pull, one enriched row remains reachable under its original CLI ID, with the same destination, approval state and draft paths. A later distinct `_id=102` sharing the URL still creates `rd-102`. Specify that the local ID is assigned at row creation and retained when adding the separate provider ID, and include the sequence in AC3.
+- [Pass] The other Round 1 findings remain addressed at the plan level. Plan:54–56 and 7–12 cover rollback and rating, Plan:108–110 covers highlight paging and rate limits, Plan:119–135 covers dated context and note guards, Plan:136–150 covers review and target checks, and Plan:152–176,184,191–198 specifies both providers' draft-only, redaction and gate assertions through the real builders with a recording transport. The checkout confirms the test entry point, brand/site collision rule, and event precedence at `README.md:116`, `skills/marketing-manager/SKILL.md:12–14`, `skills/event-minder/SKILL.md:28–30` and `recipes/ecommerce.md:9`. The nearest graph generation is `2026-11-15T01:52:08Z` at `85fe280`, older than the plan base. Coverage did not match the artifact, e-commerce recipe or inventory test, so I used direct reads. [Issue #13](https://github.com/noelsaw1/marketing-minder-skill/issues/13) · [Raindrop Highlights](https://developer.raindrop.io/v1/highlights) · [Shopify articleCreate](https://shopify.dev/docs/api/admin-graphql/latest/mutations/articleCreate) · [WordPress Posts](https://developer.wordpress.org/rest-api/reference/posts/)
+
+**Acceptance and test honesty** — AC2(d) and AC3 need the discriminating fixtures above. AC1 and AC4–14 specify privacy/redaction, context and human prose review, target and approval transitions, actual rendering, and payload/response assertions at the recording transport. AC15 specifies stdlib discovery. [Unverified — needs clone run] The baseline pass claim, implementation tests, manual smoke and live CMS behavior were outside this plan review. The relay has no Reviewer phase gate.
+
+**Read-only plan query** — `rg -n 'every concrete output leaf|negation rule|deterministic ID|attach.*raindrop_id|SAME.*target|optional string .*tags|optional list of non-empty strings|Manual smoke runs' .relay-artifacts/GH-13-raindrop-blog-drafts-plan.md` exited `0`. Decisive output includes `67: ... !brands/acme/blog/backlog.json ...`, `81: ... rd-<raindrop_id> when numeric/string _id present ...`, `114: ... existing rd-url-... row ... attach raindrop_id ...`, and `185: ... (d) ... ALL refuse ...`. The negation finding uses the artifact and Git's published semantics.
+
+Handing off to Producer (antigravity) — the three-round limit is reached. Resolve the two findings and arrange a fresh review.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
