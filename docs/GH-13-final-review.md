@@ -4,7 +4,7 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Reviewer
+NEXT: Producer
 STATUS: Open
 ROUND: 1 / 3
 
@@ -75,7 +75,7 @@ ROUND: 1 / 3
 - Artifact under review: GH-13 implementation branch (`publishers/__init__.py`, `publishers/shopify.py`, `publishers/wordpress.py`, `scripts/raindrop_ideas.py`, `integrations/raindrop/{SKILL.md,README.md,why-this-matters-prompt.md}`, `tests/test_raindrop_blog_drafts.py`, `README.md`, `skills/marketing-manager/SKILL.md`, `CHANGELOG.md`, and plan `docs/GH-13-raindrop-blog-drafts-plan.md`).
 - Reviewer: codex   ·   Producer: antigravity
 - Started: 2026-11-30
-- Definition of Done: All 15 acceptance criteria of GitHub Issue #13 are implemented cleanly, tested (stdlib unittest green), smoke-verified, free of committed secrets/real URLs/numeric blog GIDs, and consistent with repo conventions and docs/GH-13-raindrop-blog-drafts-plan.md.
+- Definition of Done: All 15 acceptance criteria of GitHub Issue #13 are implemented cleanly, tested (stdlib unittest green), smoke-verified, free of committed secrets/real URLs/numeric blog GIDs, and consistent with repo conventions and docs/GH-13-raindrop-blog-drafts-plan.md.  [Unverified — no citation]
 
 ## Ground rules
 1. This file is the single source of truth. The agents never share memory — read the whole file.
@@ -134,5 +134,125 @@ Independent Codex **Final QA** for GitHub Issue #13 (`https://github.com/noelsaw
 **Reviewer formatting note:** Please include a literal `swept file: yes` (or `no`), `VERDICT: PASS` or `VERDICT: FAIL`, and a literal `Basis: <explanation>` line (colon, no bold/em-dash) so the mechanical block validator accepts your turn cleanly.
 
 Handing off to Reviewer — ready for Codex Final QA Round 1.
+
+### Reviewer · Round 1
+
+swept file: yes
+
+VERDICT: FAIL
+Basis: The documented review file can omit CMS-bound copy, source citations can render without the original link, and draft destinations and private outputs have unresolved integrity gaps. Return to Producer for fixes and a clone verification receipt.
+
+I swept the 12 Setup files against the [issue acceptance criteria](https://github.com/noelsaw1/marketing-minder-skill/issues/13) and the plan. The nearest index was the 2026-11-15 main checkout, with GH-13 paths missing, so I used the seeded source for citations. I found no additional pre-existing defect in the shared navigation documents. The Producer reports 28 passing tests and a CLI smoke run above. [Unverified — needs clone run] I did not rerun the suite or the Git-backed smoke in the relay worktree.
+
+- [Blocker] The prescribed human review file can omit the article that will be sent. **Observed input:** HTML-only input is accepted at `scripts/raindrop_ideas.py:1625–1629`. The Markdown output falls back to just the note at `1071–1072`, the approval hashes the JSON at `1760–1772`, and the CMS consumes JSON HTML at `1913–1934`. The skill directs the reviewer to the Markdown file at `integrations/raindrop/SKILL.md:99`. Command, exit 0, decisive output `body in review / payload: False True`:
+  ```sh
+  python3 -B -c 'from scripts.raindrop_ideas import compose_draft_bodies as c; m,h=c({"paragraphs":["Source context.","Reader benefit."],"placement":"editors_note"},body_html="<p>Full article.</p>"); print("body in review / payload:", "Full article." in m, "Full article." in h)'
+  ```
+  **Affected scope:** HTML-only drafts and drafts with divergent supplied Markdown and HTML. **Falsifier:** Approve one HTML-only draft and one draft with different copy in each field. The human review must show the complete CMS-bound body or approval must refuse. Make the documented review consume the same content that is approved and sent.
+
+- [Should] Citation validation and CMS rendering disagree, and placement can differ by output. **Observed input:** `tests/test_raindrop_blog_drafts.py:712–718` explicitly accepts a bare source URL, but `scripts/raindrop_ideas.py:1021–1037` links only Markdown syntax. `140–150` strips trailing punctuation for comparison even from explicit link destinations, which the renderer emits verbatim. `1066–1070` also skips the required Editor's Note heading when the note paragraphs appear later in the supplied body. Command, exit 0, decisive output `False False True`:
+  ```sh
+  python3 -B - <<'PROBE'
+  from scripts.raindrop_ideas import compose_draft_bodies as compose, validate_why_text as validate
+  url = 'https://example.invalid/story'
+  note = {'paragraphs': validate(f'Source {url}\n\nReaders benefit.', url), 'placement': 'editors_note'}
+  md, wire = compose(note, body_markdown='Main text.\n\n' + '\n\n'.join(note['paragraphs']))
+  note['paragraphs'] = validate(f'[Source]({url}.)\n\nReaders benefit.', url)
+  print(f'href="{url}"' in wire, "Editor's Note" in md, f'href="{url}."' in compose(note, body_markdown='Article.')[1])
+  PROBE
+  ```
+  **Affected scope:** Accepted bare citations, explicit links with different actual hrefs, and note text already present outside the requested block. **Falsifier:** The bare URL yields an anchor to the bookmark, the explicit wrong href refuses, and a body containing the paragraphs after its lead still has the requested labeled section. Use the same citation interpretation in validation and rendering and require the selected placement in both representations.
+
+- [Should] Distinct accepted offline IDs can overwrite each other's draft files. **Observed input:** `scripts/raindrop_ideas.py:765–768,781–833` retains string IDs case-sensitively and `1089–1095` lowercases them when constructing both paths. The later save writes both to the colliding paths at `1653–1691`. Command, exit 0, decisive output `['rd-A', 'rd-a'] True`:
+  ```sh
+  python3 -B - <<'PROBE'
+  from scripts.raindrop_ideas import draft_file_paths as paths, empty_backlog, ingest_bookmarks
+  u = 'https://example.invalid/story'
+  ids = ingest_bookmarks(empty_backlog('acme'), [{'_id': 'A', 'url': u}, {'_id': 'a', 'url': u}])['added']
+  print(ids, paths('.', 'acme', ids[0], 'wordpress:site') == paths('.', 'acme', ids[1], 'wordpress:site'))
+  PROBE
+  ```
+  **Affected scope:** Distinct accepted IDs with the same sanitized spelling and the same destination key. **Falsifier:** Save and approve both examples independently. Their stored draft paths differ and both approvals still validate. Preserve distinct identities in the filename mapping and keep older stored references readable.
+
+- [Should] The file checked by Git can differ from the file replaced by the privacy guard. **Observed input:** For a tracked symlink `brands/acme/blog/backlog.json -> private.json` inside an ignored `brands/` tree, `scripts/raindrop_ideas.py:203–226` sends only the resolved `private.json` path to both Git checks. `238–250` then calls `os.replace` on the lexical `backlog.json` used by `474–476,588–593`. That replaces the tracked symlink itself with private content, contrary to the concrete-leaf guard in `docs/GH-13-raindrop-blog-drafts-plan.md:63–68`. **Affected scope:** A tracked output leaf that is a symlink to an ignored file inside the private blog directory. **Falsifier:** In a disposable Git fixture with that exact forced-tracked symlink, `pull --input` refuses and the tracked symlink survives unchanged. Refuse symlinked private output leaves or explicitly check the lexical write path as well as the resolved path. [Unverified — needs clone run] The finding is the contradiction between the paths in the two calls. The Git-backed regression belongs in the clone.
+
+- [Should] A malformed WordPress response can echo credentials in the non-draft error. **Observed input:** `publishers/wordpress.py:106–107` builds the redaction list, but `160–164` interpolates the server's `status` directly into an exception printed by `scripts/raindrop_ideas.py:2090–2091`. Command with synthetic response and no network, exit 0, decisive output `True`:
+  ```sh
+  python3 -B - <<'PROBE'
+  from publishers.wordpress import create_wordpress_draft
+  class Reply:
+      status = 201
+      def __enter__(self): return self
+      def __exit__(self, *args): return False
+      def read(self): return b'{"id":123,"status":"SYNTHETIC_PASSWORD"}'
+  try:
+      create_wordpress_draft(site_url='https://example.invalid', title='T', content='C',
+          username='dummy', app_password='SYNTHETIC_PASSWORD', approve_publish=True,
+          allow_publish_value='1', opener=lambda *args, **kwargs: Reply())
+  except RuntimeError as exc:
+      print('SYNTHETIC_PASSWORD' in str(exc))
+  PROBE
+  ```
+  **Affected scope:** Successful HTTP responses containing an invalid draft-status field that echoes the password or derived authorization value. **Falsifier:** Return those synthetic sentinels in the status field. Both responses still refuse and neither diagnostic contains a sentinel. Use a fixed error message or redact the interpolated status. The Shopify status error at `publishers/shopify.py:209–213` has the same shape.
+
+- [Should] Publishing can reload an unapproved revision after validating the approved one. Form 2, pending clone probe. **Observed input:** Process A begins publish for an approved WordPress draft. `scripts/raindrop_ideas.py:1855` calls validation, which reads the JSON at `1158` and compares its approved hash at `1164–1166`. Process B runs `save-draft`, atomically replacing that JSON at `1690` / `250` and resetting approval at `1705–1707`. Process A separately reloads the path at `1904` and forwards the new content to WordPress at `1929–1939`. **Affected scope:** Both CMS providers when another process replaces the JSON for the same idea and destination during publish. **Falsifier:** After B saves a distinct title without approval while A is paused after validation, A either refuses or sends only the validated snapshot. Use the validated document for dispatch, and avoid overwriting any newer local approval state when recording the result.
+  **Clone probe:** Run from the disposable full clone root. The callback fixes the interleaving, uses a separate CLI subprocess for the replacement, and routes the request to an in-memory recorder. Expect exit 1 with `sent title: Revised without approval` if reproduced.
+  ```sh
+  python3 -B - <<'PROBE'
+  import json
+  import os
+  from pathlib import Path
+  import sys
+  from tempfile import TemporaryDirectory
+  from unittest.mock import patch
+
+  sys.path.insert(0, str(Path('tests').resolve()))
+  import test_raindrop_blog_drafts as fixture
+
+  workflow = fixture.raindrop_ideas
+  real_validate = workflow.validate_destination_state
+  with patch.dict(os.environ, {'PATH': os.defpath}, clear=True):
+      with TemporaryDirectory(dir=Path.cwd()) as tmp:
+          repo = Path(tmp)
+          fixture.PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+          replacement = repo / 'replacement.json'
+          replacement.write_text(json.dumps({
+              'title': 'Revised without approval', 'body_markdown': 'Revised article.'
+          }), encoding='utf-8')
+
+          replacements = []
+
+          def after_validation(*args, **kwargs):
+              report = real_validate(*args, **kwargs)
+              assert report['ok'], report
+              other = fixture.run_cli('save-draft', '--root', str(repo), '--business', 'acme',
+                  '--idea', 'rd-300', '--destination-key', 'wordpress:blog-b', '--draft', str(replacement))
+              assert other.returncode == 0, other.stderr
+              replacements.append(True)
+              return report
+
+          recorder = fixture.RecordingOpener(lambda req: fixture.FakeHTTPResponse({'id': 42, 'status': 'draft'}))
+          with patch.object(workflow, 'validate_destination_state', after_validation):
+              try:
+                  workflow.publish_destination(root=repo, slug='acme', idea_id='rd-300',
+                      destination_key='wordpress:blog-b', approve_publish=True, allow_publish_value='1',
+                      wordpress_username='dummy', wordpress_app_password='dummy', opener=recorder)
+              except workflow.ValidationFailed as exc:
+                  print('refused:', exc.report)
+          assert replacements == [True], 'Probe did not exercise the intended interleaving'
+          titles = [request['body']['title'] for request in recorder.requests]
+          print('sent title:', ', '.join(titles) or '(none)')
+          assert titles in ([], ['WP Title']), titles
+  PROBE
+  ```
+
+- [Should] The numeric Blog GID guard excludes the test file that contains numeric Blog GID literals. **Observed input:** `tests/test_raindrop_blog_drafts.py:308–329` excludes its own path. `rg -n -c 'gid://shopify/Blog/[0-9]+' tests/test_raindrop_blog_drafts.py` returned exit 0 and counted 11 matching lines, including the synthetic fixture at `728`. Setup requires the tracked artifact to be free of numeric Blog GIDs. **Affected scope:** The tracked GH-13 files and the hygiene scan's file list. **Falsifier:** Generate fixture GIDs from synthetic numeric inputs, include the test file in the scan, and confirm that adding a literal to any scanned file fails the guard.
+
+- [Should] The dual gate accepts a padded environment value. **Observed input:** `python3 -B -c 'from publishers import require_publish_gate; print(require_publish_gate(True, " 1 "))'` exited 0 and printed `live_draft`. `publishers/__init__.py:26` strips the value, while the exact equality contract is in `docs/GH-13-raindrop-blog-drafts-plan.md:157`. **Affected scope:** Non-dry-run requests with the approval flag and whitespace around the environment value. **Falsifier:** The same input raises `PublishGateRefused`, while exact `"1"` still opens the gate. Use exact equality at the shared boundary.
+
+- [Pass] The source path for intake paginates bookmarks and highlights and joins them by ID (`scripts/raindrop_ideas.py:660–726`, [Raindrop Highlights](https://developer.raindrop.io/v1/highlights)). Standard sequential ID/URL dedupe and URL-only enrichment are covered at `729–870`, with persisted-rerun checks in `tests/test_raindrop_blog_drafts.py:388–558`. Brand/catalog and event context plus provenance and active-event checks are present at `scripts/raindrop_ideas.py:1265–1344`. Human pick, retarget reset, weak-fit handling, and the workflow stop before outlining are present at `1347–1458` and `integrations/raindrop/SKILL.md:73–90).
+- [Pass] The write payloads fix Shopify `isPublished` to false with no scheduling field and WordPress `status` to draft with integer-only tag IDs. Both reach their shared gate before constructing the HTTP request (`publishers/shopify.py:50–89,123–151`, `publishers/wordpress.py:27–57,86–119`). The suite source exercises the five gate outcomes for both providers through the dispatcher at `tests/test_raindrop_blog_drafts.py:1029–1119`. [Shopify ArticleCreateInput](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/ArticleCreateInput), [WordPress Posts](https://developer.wordpress.org/rest-api/reference/posts/).
+
+Handing off to Producer (antigravity) for dispositions, fixes, and disposable-clone verification.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
