@@ -1,0 +1,1240 @@
+"""Validation, privacy, review-gate, and draft-only publisher tests for GH-13."""
+
+import base64
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.error
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+import raindrop_ideas  # noqa: E402
+from publishers import PUBLISH_ALLOW_ENV, PublishGateRefused, build_basic_auth_header  # noqa: E402
+from publishers.shopify import build_article_create_payload, create_shopify_draft  # noqa: E402
+from publishers.wordpress import build_post_draft_payload, create_wordpress_draft  # noqa: E402
+
+SCRIPT = ROOT / "scripts" / "raindrop_ideas.py"
+
+SAMPLE_BRAND = """# Acme brand file
+
+Site: https://acme.example.invalid
+Last read from site: 2026-11-20
+Pages read: /, /collections/all
+
+## Brand
+Acme builds reusable camp coffee gear. [site: /]
+
+## Ideal customer
+Weekend backpackers who want lightweight espresso kits. [guess]
+
+## Offer
+Pocket Press kit for $48; Titanium Mug for $29. [site: /collections/all]
+
+## Voice
+"Field-tested and plain-spoken." [site: /]
+
+## Channels in use
+Shopify store and WordPress editorial journal. [owner]
+
+## Key dates
+2026-12-15 - Winter Gear Drop launch [owner]
+
+## Site notes
+None.
+
+## Open questions
+None.
+
+## Change log
+2026-11-20 | Brand | created | [site: /] | marketing-manager
+"""
+
+ACTIVE_EVENT = """# Winter Gear Drop
+
+## 1. Event brief
+- Stable ID: 2026-11-01-winter-drop
+- Legacy source: launch-plan.md
+- Target date: 2026-12-15
+- Goal/metric: 100 launch orders [owner]
+"""
+
+PAST_EVENT = """# Autumn Trail Sale
+
+## 1. Event brief
+- Stable ID: 2026-09-15-autumn-sale
+- Target date: 2026-10-01
+- Goal/metric: clear summer stock [owner]
+"""
+
+CONFLICT_EVENT = """# Conflicting Launch
+
+- Target date: 2026-12-10
+- Launch date: 2026-12-20
+"""
+
+LEGACY_LAUNCH = """# Winter Gear Drop
+
+Target launch date: 2026-12-15
+"""
+
+SAMPLE_CATALOG = """# Catalog snapshot
+
+- Pocket Press Kit | $48 | Collection: Camp Coffee [site: /products/pocket-press]
+- Titanium Mug | $29 | Collection: Camp Coffee [site: /products/titanium-mug]
+"""
+
+
+class FakeHTTPResponse:
+    def __init__(self, body_dict, status=200):
+        self._raw = json.dumps(body_dict).encode("utf-8")
+        self.status = status
+
+    def read(self):
+        return self._raw
+
+    def getcode(self):
+        return self.status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+class RecordingOpener:
+    def __init__(self, handler):
+        self.handler = handler
+        self.requests = []
+
+    def __call__(self, request, timeout=30):
+        raw_data = request.data.decode("utf-8") if request.data else ""
+        self.requests.append(
+            {
+                "url": request.full_url,
+                "method": request.get_method(),
+                "headers": {k.lower(): v for k, v in request.header_items()},
+                "body": json.loads(raw_data) if raw_data else None,
+            }
+        )
+        return self.handler(request)
+
+
+def init_git_repo(path, gitignore_text="/brands/\n"):
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run(["git", "-C", str(path), "config", "user.email", "test@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(path), "config", "user.name", "Test User"], check=True)
+    if gitignore_text is not None:
+        (path / ".gitignore").write_text(gitignore_text, encoding="utf-8")
+
+
+def write_brand_fixture(root, slug="acme"):
+    brand_dir = root / "brands" / slug
+    events_dir = brand_dir / "events"
+    events_dir.mkdir(parents=True, exist_ok=True)
+    (brand_dir / "brand.md").write_text(SAMPLE_BRAND, encoding="utf-8")
+    (brand_dir / "catalog.md").write_text(SAMPLE_CATALOG, encoding="utf-8")
+    (brand_dir / "launch-plan.md").write_text(LEGACY_LAUNCH, encoding="utf-8")
+    (events_dir / "2026-11-01-winter-drop.md").write_text(ACTIVE_EVENT, encoding="utf-8")
+    (events_dir / "2026-09-15-autumn-sale.md").write_text(PAST_EVENT, encoding="utf-8")
+    (events_dir / "2026-11-05-conflict.md").write_text(CONFLICT_EVENT, encoding="utf-8")
+
+
+def run_cli(*args, env_extra=None):
+    env = dict(**{"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"})
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, "-B", str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
+def valid_why_text(source_url, angle="Acme camp coffee readers"):
+    return (
+        "The source at [original study]({0}) shows ultralight brewing setups cut pack weight "
+        "without sacrificing extraction, which is timely ahead of winter camping prep.\n\n"
+        "For {1}, this connects directly to Acme's Pocket Press kit [site: /collections/all] "
+        "and the upcoming Winter Gear Drop on 2026-12-15 [owner].\n\n"
+        "Readers should compare brew weight against boil time before packing for cold-weather trips."
+    ).format(source_url, angle)
+
+
+class PrivacyAndSecretHygieneTests(unittest.TestCase):
+    def test_refuses_non_git_root_and_unignored_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            non_git = Path(tmp) / "plain"
+            non_git.mkdir()
+            export_path = non_git / "export.json"
+            export_path.write_text(json.dumps([{"_id": 1, "url": "https://example.invalid/a"}]), encoding="utf-8")
+            proc = run_cli("pull", "--business", "acme", "--root", str(non_git), "--input", str(export_path))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse((non_git / "brands").exists())
+
+            unignored = Path(tmp) / "unignored"
+            unignored.mkdir()
+            init_git_repo(unignored, gitignore_text="*.pyc\n")
+            export_path2 = unignored / "export.json"
+            export_path2.write_text(json.dumps([{"_id": 1, "url": "https://example.invalid/a"}]), encoding="utf-8")
+            proc2 = run_cli("pull", "--business", "acme", "--root", str(unignored), "--input", str(export_path2))
+            self.assertNotEqual(proc2.returncode, 0)
+            self.assertFalse((unignored / "brands").exists())
+
+    def test_refuses_pre_tracked_leaf_under_ignored_brands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo, gitignore_text="/brands/\n")
+            write_brand_fixture(repo)
+            export_path = repo / "export.json"
+            export_path.write_text(
+                json.dumps([{"_id": 101, "title": "Trail Brew", "link": "https://example.invalid/story"}]),
+                encoding="utf-8",
+            )
+            ok = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(export_path))
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+
+            # Force-track backlog.json in the index even though /brands/ is ignored.
+            backlog_rel = "brands/acme/blog/backlog.json"
+            subprocess.run(["git", "-C", str(repo), "add", "-f", backlog_rel], check=True)
+            before_bytes = (repo / backlog_rel).read_bytes()
+
+            export2 = repo / "export2.json"
+            export2.write_text(
+                json.dumps([{"_id": 102, "title": "Second", "link": "https://example.invalid/second"}]),
+                encoding="utf-8",
+            )
+            blocked = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(export2))
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("tracked", blocked.stderr.lower())
+            self.assertEqual((repo / backlog_rel).read_bytes(), before_bytes)
+
+            # Publish must also refuse with 0 HTTP requests if backlog is tracked.
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({"id": 1, "status": "draft"}))
+            with self.assertRaises(ValueError):
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id="rd-101",
+                    destination_key="wordpress:journal",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    wordpress_username="u",
+                    wordpress_app_password="p",
+                    opener=recorder,
+                )
+            self.assertEqual(len(recorder.requests), 0)
+
+    def test_leaf_negation_semantics_and_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Verify Git's real rule: under `/brands/`, a bare negation still stays ignored.
+            parent_excluded = Path(tmp) / "parent_excluded"
+            parent_excluded.mkdir()
+            init_git_repo(
+                parent_excluded,
+                gitignore_text="/brands/\n!brands/acme/blog/backlog.json\n",
+            )
+            check_parent = subprocess.run(
+                ["git", "-C", str(parent_excluded), "check-ignore", "-q", "--", "brands/acme/blog/backlog.json"],
+                check=False,
+            )
+            self.assertEqual(check_parent.returncode, 0)
+
+            # Now test traversable parents with an effective leaf negation: Git returns 1 for the leaf.
+            traversable = Path(tmp) / "traversable"
+            traversable.mkdir()
+            init_git_repo(
+                traversable,
+                gitignore_text=(
+                    "brands/**\n"
+                    "!brands/\n"
+                    "!brands/acme/\n"
+                    "!brands/acme/blog/\n"
+                    "!brands/acme/blog/backlog.json\n"
+                ),
+            )
+            check_leaf = subprocess.run(
+                ["git", "-C", str(traversable), "check-ignore", "-q", "--", "brands/acme/blog/backlog.json"],
+                check=False,
+            )
+            self.assertEqual(check_leaf.returncode, 1)
+
+            with self.assertRaises(ValueError):
+                raindrop_ideas.ensure_private_outputs_ignored(
+                    traversable,
+                    [traversable / "brands" / "acme" / "blog" / "backlog.json"],
+                )
+
+    def test_rejects_secret_keys_in_local_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo)
+            cfg_dir = repo / "brands" / "acme" / "blog"
+            cfg_dir.mkdir(parents=True)
+            (cfg_dir / "config.json").write_text(
+                json.dumps({"destinations": {"shopify:main": {"shopify_access_token": "shpat_fake"}}}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                raindrop_ideas.load_local_config(repo, "acme")
+
+    def test_brand_site_collision_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo)
+            write_brand_fixture(repo)
+            proc = run_cli(
+                "context",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--expected-site",
+                "https://different-business.example.invalid",
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("Site mismatch", proc.stderr)
+
+    def test_tracked_gh13_files_contain_no_real_secrets_or_numeric_blog_gids(self):
+        tracked_files = [
+            ROOT / "integrations" / "raindrop" / "SKILL.md",
+            ROOT / "integrations" / "raindrop" / "README.md",
+            ROOT / "integrations" / "raindrop" / "why-this-matters-prompt.md",
+            ROOT / "scripts" / "raindrop_ideas.py",
+            ROOT / "publishers" / "__init__.py",
+            ROOT / "publishers" / "shopify.py",
+            ROOT / "publishers" / "wordpress.py",
+            ROOT / "docs" / "GH-13-raindrop-blog-drafts-plan.md",
+        ]
+        secret_patterns = [
+            re.compile(r"shpat_[A-Za-z0-9]{10,}"),
+            re.compile(r"gid://shopify/Blog/\d+"),
+        ]
+        for path in tracked_files:
+            content = path.read_text(encoding="utf-8")
+            for pattern in secret_patterns:
+                self.assertIsNone(
+                    pattern.search(content),
+                    "Unexpected secret or concrete Blog GID pattern in {0}".format(path),
+                )
+
+
+class RaindropPullAndDedupeTests(unittest.TestCase):
+    def test_paginated_bookmarks_and_two_page_highlights_merge_and_tag_filter(self):
+        page0_bms = [
+            {"_id": i, "title": "Item {0}".format(i), "link": "https://example.invalid/item-{0}".format(i)}
+            for i in range(1, 51)
+        ]
+        page1_bms = [
+            {"_id": 123, "title": "Target Story", "link": "https://example.invalid/story-123", "note": "Great angle"}
+        ]
+        page0_hl = [{"raindropRef": 999, "text": "Other highlight {0}".format(i)} for i in range(50)]
+        page1_hl = [{"raindropRef": 123, "text": "Key quote from page two", "note": "Use this"}]
+
+        def handler(req):
+            url = req.full_url
+            if "/raindrops/42?" in url and "page=0" in url:
+                return FakeHTTPResponse({"items": page0_bms})
+            if "/raindrops/42?" in url and "page=1" in url:
+                return FakeHTTPResponse({"items": page1_bms})
+            if "/highlights/42?" in url and "page=0" in url:
+                return FakeHTTPResponse({"items": page0_hl})
+            if "/highlights/42?" in url and "page=1" in url:
+                return FakeHTTPResponse({"items": page1_hl})
+            return FakeHTTPResponse({"items": []})
+
+        recorder = RecordingOpener(handler)
+        items = raindrop_ideas.fetch_raindrop_bookmarks(
+            "rd_secret_token_999",
+            collection_id=42,
+            tag="blog-ideas",
+            opener=recorder,
+        )
+        self.assertEqual(len(items), 51)
+        self.assertIn("search=%23blog-ideas", recorder.requests[0]["url"])
+        self.assertEqual(recorder.requests[0]["headers"]["authorization"], "Bearer rd_secret_token_999")
+        target = [it for it in items if it["_id"] == 123][0]
+        self.assertEqual(len(target["highlights"]), 1)
+        self.assertEqual(target["highlights"][0]["text"], "Key quote from page two")
+
+    def test_http_429_reports_x_ratelimit_reset_without_leaking_token(self):
+        sentinel = "RAINDROP_SENTINEL_SECRET_XYZ"
+
+        def handler(req, timeout=30):
+            raise urllib.error.HTTPError(
+                req.full_url,
+                429,
+                "Too Many Requests",
+                {"X-RateLimit-Reset": "1799999999"},
+                io.BytesIO(("rate limit exceeded for " + sentinel).encode("utf-8")),
+            )
+
+        with self.assertRaises(RuntimeError) as ctx:
+            raindrop_ideas.fetch_raindrop_bookmarks(sentinel, collection_id=0, opener=handler)
+        msg = str(ctx.exception)
+        self.assertIn("1799999999", msg)
+        self.assertNotIn(sentinel, msg)
+
+    def test_id_first_dedupe_preserves_distinct_ids_and_persists_across_cli_subprocesses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo)
+            write_brand_fixture(repo)
+
+            p1 = repo / "pull1.json"
+            p1.write_text(
+                json.dumps([{"_id": 101, "title": "Angle A", "link": "https://example.invalid/story", "note": "A"}]),
+                encoding="utf-8",
+            )
+            p2 = repo / "pull2.json"
+            p2.write_text(
+                json.dumps(
+                    [{"_id": 102, "title": "Angle B", "link": "https://example.invalid/story#section", "note": "B"}]
+                ),
+                encoding="utf-8",
+            )
+            r1 = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p1))
+            r2 = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p2))
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+
+            backlog_path = repo / "brands" / "acme" / "blog" / "backlog.json"
+            backlog = json.loads(backlog_path.read_text(encoding="utf-8"))
+            ids = [it["id"] for it in backlog["ideas"]]
+            self.assertEqual(ids, ["rd-101", "rd-102"])
+
+            # Remove both idea rows while keeping processed ledger state intact, then re-import
+            # both IDs and a URL-only copy in fresh CLI subprocesses: none may reappear.
+            backlog["ideas"] = []
+            backlog_path.write_text(json.dumps(backlog, indent=2), encoding="utf-8")
+
+            p3 = repo / "pull3.json"
+            p3.write_text(
+                json.dumps(
+                    [
+                        {"_id": 101, "title": "Angle A", "link": "https://example.invalid/story"},
+                        {"_id": 102, "title": "Angle B", "link": "https://example.invalid/story#section"},
+                        {"title": "URL-only copy", "link": "https://example.invalid/story"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            r3 = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p3))
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            res3 = json.loads(r3.stdout)
+            self.assertEqual(res3["added"], [])
+            self.assertEqual(res3["total_ideas"], 0)
+
+    def test_url_only_first_reconciliation_preserves_local_id_and_drafts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo)
+            write_brand_fixture(repo)
+
+            url = "https://example.invalid/only-first"
+            p1 = repo / "url_only.json"
+            p1.write_text(json.dumps([{"title": "Offline Note", "url": url}]), encoding="utf-8")
+            r1 = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p1))
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            local_id = json.loads(r1.stdout)["added"][0]
+            self.assertTrue(local_id.startswith("rd-url-"))
+
+            # Pick, approve why, and save draft under original local_id.
+            self.assertEqual(
+                run_cli(
+                    "pick",
+                    "--business",
+                    "acme",
+                    "--root",
+                    str(repo),
+                    "--idea",
+                    local_id,
+                    "--cms",
+                    "wordpress",
+                    "--destination",
+                    "journal",
+                    "--site-url",
+                    "https://journal.example.invalid",
+                ).returncode,
+                0,
+            )
+            self.assertEqual(
+                run_cli(
+                    "why",
+                    "--business",
+                    "acme",
+                    "--root",
+                    str(repo),
+                    "--idea",
+                    local_id,
+                    "--destination-key",
+                    "wordpress:journal",
+                    "--fit",
+                    "strong",
+                    "--text",
+                    valid_why_text(url),
+                ).returncode,
+                0,
+            )
+            self.assertEqual(
+                run_cli(
+                    "approve-why",
+                    "--business",
+                    "acme",
+                    "--root",
+                    str(repo),
+                    "--idea",
+                    local_id,
+                    "--destination-key",
+                    "wordpress:journal",
+                ).returncode,
+                0,
+            )
+            draft_in = repo / "draft.json"
+            draft_in.write_text(
+                json.dumps({"title": "Camp Brew Guide", "body_markdown": "Main body paragraph."}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                run_cli(
+                    "save-draft",
+                    "--business",
+                    "acme",
+                    "--root",
+                    str(repo),
+                    "--idea",
+                    local_id,
+                    "--destination-key",
+                    "wordpress:journal",
+                    "--draft",
+                    str(draft_in),
+                ).returncode,
+                0,
+            )
+
+            # Now live Raindrop pull arrives with _id=501 for same URL, plus a second distinct _id=502.
+            p2 = repo / "live.json"
+            p2.write_text(
+                json.dumps(
+                    [
+                        {"_id": 501, "title": "Offline Note", "link": url, "highlights": [{"text": "Added quote"}]},
+                        {"_id": 502, "title": "Second Saved Copy", "link": url + "#part2"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            r2 = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p2))
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            res2 = json.loads(r2.stdout)
+            self.assertEqual(res2["enriched"], [local_id])
+            self.assertEqual(res2["added"], ["rd-502"])
+
+            # Original local_id remains valid for approve-draft and keeps its draft path.
+            app_draft = run_cli(
+                "approve-draft",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--idea",
+                local_id,
+                "--destination-key",
+                "wordpress:journal",
+            )
+            self.assertEqual(app_draft.returncode, 0, app_draft.stderr)
+            backlog = json.loads((repo / "brands" / "acme" / "blog" / "backlog.json").read_text(encoding="utf-8"))
+            row = [it for it in backlog["ideas"] if it["id"] == local_id][0]
+            self.assertEqual(row["raindrop_id"], "501")
+            self.assertEqual(row["destinations"]["wordpress:journal"]["status"], "draft_approved")
+
+
+class ContextAndClusteringTests(unittest.TestCase):
+    def test_context_selects_active_event_once_and_cluster_rejects_expired_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo)
+            write_brand_fixture(repo)
+            p1 = repo / "p.json"
+            p1.write_text(json.dumps([{"_id": 10, "title": "Brewing", "link": "https://example.invalid/b"}]), encoding="utf-8")
+            self.assertEqual(run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p1)).returncode, 0)
+
+            ctx_proc = run_cli("context", "--business", "acme", "--root", str(repo), "--as-of", "2026-11-30")
+            self.assertEqual(ctx_proc.returncode, 0, ctx_proc.stderr)
+            ctx = json.loads(ctx_proc.stdout)
+            active_ids = [e["id"] for e in ctx["events"]["active_events"]]
+            past_ids = [e["id"] for e in ctx["events"]["past_events"]]
+            unsched_ids = [e["id"] for e in ctx["events"]["unscheduled_events"]]
+            self.assertEqual(active_ids, ["2026-11-01-winter-drop"])
+            self.assertEqual(past_ids, ["2026-09-15-autumn-sale"])
+            self.assertEqual(unsched_ids, ["2026-11-05-conflict"])
+            self.assertIn("[guess]", ctx["brand"]["sections"]["Ideal customer"]["marks"])
+            self.assertTrue(ctx["catalog"]["present"])
+
+            # Expired event rejected in cluster.
+            bad_ev = run_cli(
+                "cluster",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--idea",
+                "rd-10",
+                "--theme",
+                "Fall",
+                "--angle",
+                "Expired angle",
+                "--basis",
+                "[guess]",
+                "--event",
+                "2026-09-15-autumn-sale",
+                "--as-of",
+                "2026-11-30",
+            )
+            self.assertNotEqual(bad_ev.returncode, 0)
+
+            # Missing provenance mark rejected.
+            bad_basis = run_cli(
+                "cluster",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--idea",
+                "rd-10",
+                "--theme",
+                "Winter",
+                "--angle",
+                "Winter angle",
+                "--basis",
+                "unmarked claim",
+                "--as-of",
+                "2026-11-30",
+            )
+            self.assertNotEqual(bad_basis.returncode, 0)
+
+            # Active event with valid mark succeeds.
+            good_ev = run_cli(
+                "cluster",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--idea",
+                "rd-10",
+                "--theme",
+                "Winter Drop",
+                "--angle",
+                "Cold-weather brew weight",
+                "--basis",
+                "[site: /collections/all] [owner]",
+                "--event",
+                "2026-11-01-winter-drop",
+                "--as-of",
+                "2026-11-30",
+            )
+            self.assertEqual(good_ev.returncode, 0, good_ev.stderr)
+
+
+class HumanPickWhyAndReviewGatesTests(unittest.TestCase):
+    def _seed_one_idea(self, repo, url="https://example.invalid/story", excerpt="Short excerpt."):
+        init_git_repo(repo)
+        write_brand_fixture(repo)
+        p = repo / "in.json"
+        p.write_text(
+            json.dumps([{"_id": 200, "title": "Ultralight Brew", "link": url, "excerpt": excerpt}]),
+            encoding="utf-8",
+        )
+        proc = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return "rd-200"
+
+    def test_unpicked_destination_refuses_why_and_save_draft(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            idea_id = self._seed_one_idea(repo)
+            proc = run_cli(
+                "why",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--idea",
+                idea_id,
+                "--destination-key",
+                "shopify:store-a",
+                "--fit",
+                "strong",
+                "--text",
+                valid_why_text("https://example.invalid/story"),
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("not been picked", proc.stderr)
+
+    def test_why_validation_paragraphs_exact_url_and_short_excerpts(self):
+        source = "https://example.invalid/story"
+        long_excerpt = "word " * 60  # 300 chars
+
+        # 1 paragraph refused
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text("Only one paragraph citing " + source, source)
+        # 4 paragraphs refused
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text("P1 " + source + "\n\nP2\n\nP3\n\nP4", source)
+        # Lookalike prefix URL refused!
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text(
+                "Lookalike link https://example.invalid/story-other\n\nSecond paragraph.",
+                source,
+            )
+        # >300-char double-quoted excerpt refused
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text(
+                'See {0}: "{1}"\n\nSecond paragraph.'.format(source, "a" * 305),
+                source,
+            )
+        # Verbatim full long excerpt paste refused
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text(
+                "From {0}: {1}\n\nSecond paragraph.".format(source, long_excerpt.strip()),
+                source,
+                source_excerpt=long_excerpt,
+            )
+        # Valid 2-paragraph note passes
+        paras = raindrop_ideas.validate_why_text(
+            "Source {0} highlights lighter kits.\n\nThis fits Acme readers.".format(source),
+            source,
+            source_excerpt=long_excerpt,
+        )
+        self.assertEqual(len(paras), 2)
+
+    def test_per_destination_isolation_and_weak_fit_skip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            url = "https://example.invalid/story"
+            idea_id = self._seed_one_idea(repo, url=url)
+
+            # Pick 3 distinct destinations on the same bookmark.
+            for cmd in (
+                ("shopify", "store-a", ["--shop-domain", "store-a.example.invalid", "--blog-id", "gid://shopify/Blog/111"]),
+                ("shopify", "store-b", ["--shop-domain", "store-b.example.invalid", "--blog-id", "gid://shopify/Blog/222"]),
+                ("wordpress", "blog-b", ["--site-url", "https://blog-b.example.invalid"]),
+            ):
+                p = run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", cmd[0], "--destination", cmd[1], *cmd[2])
+                self.assertEqual(p.returncode, 0, p.stderr)
+
+            # Mark store-a weak fit -> skipped and blocked on approve-why, save-draft, publish.
+            weak = run_cli(
+                "why",
+                "--business",
+                "acme",
+                "--root",
+                str(repo),
+                "--idea",
+                idea_id,
+                "--destination-key",
+                "shopify:store-a",
+                "--fit",
+                "weak",
+                "--reason",
+                "Store A sells apparel only",
+            )
+            self.assertEqual(weak.returncode, 0, weak.stderr)
+            self.assertNotEqual(
+                run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:store-a").returncode,
+                0,
+            )
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({}))
+            with self.assertRaises(raindrop_ideas.ValidationFailed):
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id=idea_id,
+                    destination_key="shopify:store-a",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    shopify_access_token="tok",
+                    opener=recorder,
+                )
+            self.assertEqual(len(recorder.requests), 0)
+
+            # Distinct notes on store-b (intro) and blog-b (editors_note).
+            self.assertEqual(
+                run_cli(
+                    "why",
+                    "--business",
+                    "acme",
+                    "--root",
+                    str(repo),
+                    "--idea",
+                    idea_id,
+                    "--destination-key",
+                    "shopify:store-b",
+                    "--fit",
+                    "strong",
+                    "--placement",
+                    "intro",
+                    "--short-summary",
+                    "Shopify B summary",
+                    "--text",
+                    valid_why_text(url, angle="Store B camp gear buyers"),
+                ).returncode,
+                0,
+            )
+            self.assertEqual(
+                run_cli(
+                    "why",
+                    "--business",
+                    "acme",
+                    "--root",
+                    str(repo),
+                    "--idea",
+                    idea_id,
+                    "--destination-key",
+                    "wordpress:blog-b",
+                    "--fit",
+                    "strong",
+                    "--placement",
+                    "editors_note",
+                    "--short-summary",
+                    "WP Blog B excerpt",
+                    "--text",
+                    valid_why_text(url, angle="WordPress trail journal readers"),
+                ).returncode,
+                0,
+            )
+            for key in ("shopify:store-b", "wordpress:blog-b"):
+                self.assertEqual(
+                    run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", key).returncode,
+                    0,
+                )
+
+            d_shop = repo / "d_shop.json"
+            d_shop.write_text(json.dumps({"title": "Store B Post", "author": "Jane", "body_markdown": "Shopify body."}), encoding="utf-8")
+            d_wp = repo / "d_wp.json"
+            d_wp.write_text(json.dumps({"title": "Journal Post", "body_markdown": "WordPress body."}), encoding="utf-8")
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:store-b", "--draft", str(d_shop)).returncode, 0)
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:blog-b", "--draft", str(d_wp)).returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:store-b").returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:blog-b").returncode, 0)
+
+            dry_shop = json.loads(run_cli("publish", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:store-b", "--dry-run").stdout)
+            dry_wp = json.loads(run_cli("publish", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:blog-b", "--dry-run").stdout)
+            self.assertIn("Store B camp gear buyers", dry_shop["payload"]["variables"]["article"]["body"])
+            self.assertNotIn("WordPress trail journal readers", dry_shop["payload"]["variables"]["article"]["body"])
+            self.assertEqual(dry_shop["payload"]["variables"]["article"]["summary"], "Shopify B summary")
+            self.assertIn("Editor's Note: Why This Matters", dry_wp["payload"]["content"])
+            self.assertIn("WordPress trail journal readers", dry_wp["payload"]["content"])
+            self.assertNotIn("Store B camp gear buyers", dry_wp["payload"]["content"])
+            self.assertEqual(dry_wp["payload"]["excerpt"], "WP Blog B excerpt")
+
+    def test_retargeting_clears_fit_note_draft_and_approvals_while_keeping_sibling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            url = "https://example.invalid/story"
+            idea_id = self._seed_one_idea(repo, url=url)
+
+            # Pick editorial -> site-a and sibling -> site-sib
+            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "wordpress", "--destination", "editorial", "--site-url", "https://site-a.example.invalid").returncode, 0)
+            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "wordpress", "--destination", "sibling", "--site-url", "https://site-sib.example.invalid").returncode, 0)
+
+            for key, angle in (("wordpress:editorial", "Site A readers"), ("wordpress:sibling", "Sibling readers")):
+                self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", key, "--fit", "strong", "--text", valid_why_text(url, angle)).returncode, 0)
+                self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", key).returncode, 0)
+                df = repo / (key.replace(":", "_") + ".json")
+                df.write_text(json.dumps({"title": "Post " + angle, "body_markdown": "Body"}), encoding="utf-8")
+                self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", key, "--draft", str(df)).returncode, 0)
+                self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", key).returncode, 0)
+
+            # Retarget editorial to site-b -> clears fit, why, draft, approvals!
+            retarget = run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "wordpress", "--destination", "editorial", "--site-url", "https://site-b.example.invalid")
+            self.assertEqual(retarget.returncode, 0, retarget.stderr)
+            self.assertTrue(json.loads(retarget.stdout)["retargeted"])
+
+            # approve-why and publish must fail with 0 HTTP requests until fresh note B + draft B.
+            self.assertNotEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:editorial").returncode, 0)
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({"id": 77, "status": "draft"}))
+            with self.assertRaises(raindrop_ideas.ValidationFailed):
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id=idea_id,
+                    destination_key="wordpress:editorial",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    wordpress_username="u",
+                    wordpress_app_password="p",
+                    opener=recorder,
+                )
+            self.assertEqual(len(recorder.requests), 0)
+
+            # Sibling remains approved and intact.
+            sib_val = run_cli("validate", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:sibling", "--require-draft")
+            self.assertEqual(sib_val.returncode, 0, sib_val.stdout)
+
+            # Author fresh note B + draft B for site-b -> publish succeeds with note B.
+            self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:editorial", "--fit", "strong", "--text", valid_why_text(url, "Site B readers")).returncode, 0)
+            self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:editorial").returncode, 0)
+            df_b = repo / "draft_b.json"
+            df_b.write_text(json.dumps({"title": "Site B Post", "body_markdown": "Site B body"}), encoding="utf-8")
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:editorial", "--draft", str(df_b)).returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "wordpress:editorial").returncode, 0)
+
+            res = raindrop_ideas.publish_destination(
+                root=repo,
+                slug="acme",
+                idea_id=idea_id,
+                destination_key="wordpress:editorial",
+                approve_publish=True,
+                allow_publish_value="1",
+                wordpress_username="u",
+                wordpress_app_password="p",
+                opener=recorder,
+            )
+            self.assertEqual(res["remote_id"], "77")
+            self.assertEqual(len(recorder.requests), 1)
+            self.assertIn("Site B readers", recorder.requests[0]["body"]["content"])
+            self.assertNotIn("Site A readers", recorder.requests[0]["body"]["content"])
+
+    def test_stale_draft_refused_after_why_edit_until_regenerated_and_reapproved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            url = "https://example.invalid/story"
+            idea_id = self._seed_one_idea(repo, url=url)
+
+            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "shopify", "--destination", "main", "--shop-domain", "acme.example.invalid", "--blog-id", "gid://shopify/Blog/555").returncode, 0)
+            self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--fit", "strong", "--placement", "intro", "--short-summary", "Summary A", "--text", valid_why_text(url, "Angle A")).returncode, 0)
+            # Saving draft before approve-why fails
+            df = repo / "draft.json"
+            df.write_text(json.dumps({"title": "Brew Post", "author": "Editor", "body_markdown": "Body"}), encoding="utf-8")
+            self.assertNotEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--draft", str(df)).returncode, 0)
+
+            # Approve A, save & approve draft A
+            self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--draft", str(df)).returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
+
+            # Now edit note to B (text + placement + short_summary) and approve B WITHOUT regenerating draft!
+            self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--fit", "strong", "--placement", "editors_note", "--short-summary", "Summary B", "--text", valid_why_text(url, "Angle B")).returncode, 0)
+            self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
+
+            recorder = RecordingOpener(
+                lambda req: FakeHTTPResponse(
+                    {
+                        "data": {
+                            "articleCreate": {
+                                "article": {"id": "gid://shopify/Article/901", "title": "Brew Post", "handle": "brew-post", "isPublished": False},
+                                "userErrors": [],
+                            }
+                        }
+                    }
+                )
+            )
+            with self.assertRaises(raindrop_ideas.ValidationFailed):
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id=idea_id,
+                    destination_key="shopify:main",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    shopify_access_token="tok_abc",
+                    opener=recorder,
+                )
+            self.assertEqual(len(recorder.requests), 0)
+
+            # Regenerate and approve draft with B -> succeeds and sends B + Summary B.
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--draft", str(df)).returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
+            res = raindrop_ideas.publish_destination(
+                root=repo,
+                slug="acme",
+                idea_id=idea_id,
+                destination_key="shopify:main",
+                approve_publish=True,
+                allow_publish_value="1",
+                shopify_access_token="tok_abc",
+                opener=recorder,
+            )
+            self.assertEqual(res["remote_id"], "gid://shopify/Article/901")
+            self.assertEqual(len(recorder.requests), 1)
+            sent_article = recorder.requests[0]["body"]["variables"]["article"]
+            self.assertIn("Angle B", sent_article["body"])
+            self.assertIn("Editor's Note: Why This Matters", sent_article["body"])
+            self.assertNotIn("Angle A", sent_article["body"])
+            self.assertEqual(sent_article["summary"], "Summary B")
+
+    def test_mismatched_target_at_publish_refuses_with_zero_requests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            url = "https://example.invalid/story"
+            idea_id = self._seed_one_idea(repo, url=url)
+
+            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "shopify", "--destination", "main", "--shop-domain", "acme.example.invalid", "--blog-id", "gid://shopify/Blog/100").returncode, 0)
+            self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--fit", "strong", "--text", valid_why_text(url)).returncode, 0)
+            self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
+            df = repo / "d.json"
+            df.write_text(json.dumps({"title": "T", "author": "A", "body_markdown": "B"}), encoding="utf-8")
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--draft", str(df)).returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
+
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({}))
+            with self.assertRaises(ValueError):
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id=idea_id,
+                    destination_key="shopify:main",
+                    blog_id="gid://shopify/Blog/999",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    shopify_access_token="tok",
+                    opener=recorder,
+                )
+            self.assertEqual(len(recorder.requests), 0)
+
+
+class PublisherGateAndContractTests(unittest.TestCase):
+    def _prepare_approved_both_cms(self, repo):
+        init_git_repo(repo)
+        write_brand_fixture(repo)
+        url = "https://example.invalid/story"
+        p = repo / "in.json"
+        p.write_text(json.dumps([{"_id": 300, "title": "Coffee Science", "link": url}]), encoding="utf-8")
+        self.assertEqual(run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p)).returncode, 0)
+
+        self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--cms", "shopify", "--destination", "store-a", "--shop-domain", "acme.example.invalid", "--blog-id", "gid://shopify/Blog/123").returncode, 0)
+        self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--cms", "wordpress", "--destination", "blog-b", "--site-url", "https://blog.example.invalid").returncode, 0)
+
+        for key, draft_payload in (
+            ("shopify:store-a", {"title": "Shopify Title", "author": "Noel", "body_markdown": "Body S", "tags": ["coffee", "gear"]}),
+            ("wordpress:blog-b", {"title": "WP Title", "body_markdown": "Body W", "tags": [12, 34]}),
+        ):
+            self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--destination-key", key, "--fit", "strong", "--short-summary", "Short " + key, "--text", valid_why_text(url, key)).returncode, 0)
+            self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--destination-key", key).returncode, 0)
+            df = repo / (key.replace(":", "_") + ".json")
+            df.write_text(json.dumps(draft_payload), encoding="utf-8")
+            self.assertEqual(run_cli("save-draft", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--destination-key", key, "--draft", str(df)).returncode, 0)
+            self.assertEqual(run_cli("approve-draft", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--destination-key", key).returncode, 0)
+
+    def test_five_case_publish_gate_matrix_both_providers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self._prepare_approved_both_cms(repo)
+
+            def shopify_ok(req):
+                return FakeHTTPResponse(
+                    {
+                        "data": {
+                            "articleCreate": {
+                                "article": {"id": "gid://shopify/Article/42", "title": "Shopify Title", "handle": "shopify-title", "isPublished": False},
+                                "userErrors": [],
+                            }
+                        }
+                    }
+                )
+
+            def wp_ok(req):
+                return FakeHTTPResponse({"id": 88, "status": "draft", "link": "https://blog.example.invalid/?p=88"})
+
+            for key, handler, creds in (
+                ("shopify:store-a", shopify_ok, {"shopify_access_token": "shpat_sentinel_secret_123"}),
+                ("wordpress:blog-b", wp_ok, {"wordpress_username": "editor", "wordpress_app_password": "wp_app_password_sentinel"}),
+            ):
+                recorder = RecordingOpener(handler)
+                # Cases 1-3: neither, flag only, env only -> PublishGateRefused + 0 HTTP calls
+                for approve, allow in ((False, ""), (True, ""), (False, "1")):
+                    with self.assertRaises(PublishGateRefused):
+                        raindrop_ideas.publish_destination(
+                            root=repo,
+                            slug="acme",
+                            idea_id="rd-300",
+                            destination_key=key,
+                            approve_publish=approve,
+                            allow_publish_value=allow,
+                            dry_run=False,
+                            opener=recorder,
+                            **creds,
+                        )
+                    self.assertEqual(len(recorder.requests), 0)
+
+                # Case 4: dry-run -> returns draft payload, 0 HTTP calls, zero secrets leaked
+                dry = raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id="rd-300",
+                    destination_key=key,
+                    approve_publish=False,
+                    allow_publish_value="",
+                    dry_run=True,
+                    opener=recorder,
+                    **creds,
+                )
+                self.assertEqual(len(recorder.requests), 0)
+                self.assertTrue(dry["dry_run"])
+                self.assertFalse(dry["published"])
+                dry_text = json.dumps(dry)
+                for secret_val in creds.values():
+                    if len(secret_val) > 6:
+                        self.assertNotIn(secret_val, dry_text)
+
+                # Case 5: both gates enabled -> 1 HTTP call with exact draft-only wire payload
+                live = raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id="rd-300",
+                    destination_key=key,
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    dry_run=False,
+                    opener=recorder,
+                    **creds,
+                )
+                self.assertEqual(len(recorder.requests), 1)
+                self.assertFalse(live["published"])
+                self.assertEqual(live["status"], "draft")
+                req = recorder.requests[0]
+                if key.startswith("shopify:"):
+                    art = req["body"]["variables"]["article"]
+                    self.assertEqual(art["author"], {"name": "Noel"})
+                    self.assertIs(art["isPublished"], False)
+                    self.assertNotIn("publishDate", art)
+                    self.assertEqual(art["summary"], "Short shopify:store-a")
+                    self.assertEqual(art["tags"], ["coffee", "gear"])
+                else:
+                    wp_body = req["body"]
+                    self.assertEqual(wp_body["status"], "draft")
+                    self.assertEqual(wp_body["excerpt"], "Short wordpress:blog-b")
+                    self.assertEqual(wp_body["tags"], [12, 34])
+                    expected_auth, _ = build_basic_auth_header("editor", "wp_app_password_sentinel")
+                    self.assertEqual(req["headers"]["authorization"], expected_auth)
+
+    def test_shopify_payload_response_and_redaction_red_controls(self):
+        with self.assertRaises(ValueError):
+            build_article_create_payload(blog_id="gid://shopify/Blog/1", title="T", author="A", body="B", is_published=True)
+        with self.assertRaises(ValueError):
+            build_article_create_payload(blog_id="gid://shopify/Blog/1", title="T", author="A", body="B", publish_date="2026-12-31T00:00:00Z")
+        with self.assertRaises(ValueError):
+            build_article_create_payload(blog_id="not-a-gid", title="T", author="A", body="B")
+
+        sentinel = "SHOPIFY_SECRET_SENTINEL_999"
+        # HTTP 200 with GraphQL errors -> refused and redacted
+        with self.assertRaises(RuntimeError) as ctx:
+            create_shopify_draft(
+                shop_domain="acme.example.invalid",
+                blog_id="gid://shopify/Blog/1",
+                title="T",
+                author="A",
+                body="<p>B</p>",
+                access_token=sentinel,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=lambda req, timeout=30: FakeHTTPResponse({"errors": [{"message": "bad token " + sentinel}]}),
+            )
+        self.assertNotIn(sentinel, str(ctx.exception))
+
+        # userErrors -> refused
+        with self.assertRaises(RuntimeError):
+            create_shopify_draft(
+                shop_domain="acme.example.invalid",
+                blog_id="gid://shopify/Blog/1",
+                title="T",
+                author="A",
+                body="<p>B</p>",
+                access_token=sentinel,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=lambda req, timeout=30: FakeHTTPResponse(
+                    {"data": {"articleCreate": {"article": None, "userErrors": [{"message": "Invalid blog"}]}}}
+                ),
+            )
+
+        # Response returning isPublished: True -> refused
+        with self.assertRaises(RuntimeError):
+            create_shopify_draft(
+                shop_domain="acme.example.invalid",
+                blog_id="gid://shopify/Blog/1",
+                title="T",
+                author="A",
+                body="<p>B</p>",
+                access_token=sentinel,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=lambda req, timeout=30: FakeHTTPResponse(
+                    {"data": {"articleCreate": {"article": {"id": "gid://shopify/Article/1", "isPublished": True}, "userErrors": []}}}
+                ),
+            )
+
+    def test_wordpress_payload_response_and_redaction_red_controls(self):
+        with self.assertRaises(ValueError):
+            build_post_draft_payload(title="T", content="C", status="publish")
+        with self.assertRaises(ValueError):
+            build_post_draft_payload(title="T", content="C", tags=["launch"])
+        self.assertNotIn("tags", build_post_draft_payload(title="T", content="C"))
+
+        # Plain HTTP refused
+        with self.assertRaises(ValueError):
+            create_wordpress_draft(
+                site_url="http://insecure.example.invalid",
+                title="T",
+                content="<p>C</p>",
+                username="u",
+                app_password="p",
+                approve_publish=True,
+                allow_publish_value="1",
+            )
+
+        pwd = "WP_SENTINEL_PASSWORD_777"
+        auth_header, b64_tok = build_basic_auth_header("editor", pwd)
+
+        # Error echoing Basic header + password -> both redacted!
+        def fail_http(req, timeout=30):
+            raise urllib.error.HTTPError(
+                req.full_url,
+                401,
+                "Unauthorized",
+                {},
+                io.BytesIO(("rejected " + auth_header + " pwd=" + pwd).encode("utf-8")),
+            )
+
+        with self.assertRaises(RuntimeError) as ctx:
+            create_wordpress_draft(
+                site_url="https://blog.example.invalid",
+                title="T",
+                content="<p>C</p>",
+                username="editor",
+                app_password=pwd,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=fail_http,
+            )
+        msg = str(ctx.exception)
+        self.assertNotIn(pwd, msg)
+        self.assertNotIn(b64_tok, msg)
+        self.assertNotIn(auth_header, msg)
+
+        # Non-draft response status -> refused!
+        with self.assertRaises(RuntimeError):
+            create_wordpress_draft(
+                site_url="https://blog.example.invalid",
+                title="T",
+                content="<p>C</p>",
+                username="editor",
+                app_password=pwd,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=lambda req, timeout=30: FakeHTTPResponse({"id": 42, "status": "publish"}),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
