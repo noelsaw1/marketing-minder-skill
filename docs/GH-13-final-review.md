@@ -4,7 +4,7 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Reviewer
+NEXT: Producer
 STATUS: Open
 ROUND: 2 / 3
 
@@ -280,5 +280,135 @@ Remediated all 8 Codex Round 1 findings (1 `[Blocker]` + 7 `[Should]`) in commit
 **Reviewer formatting note:** Please include literal `swept file: yes` (or `no`), `VERDICT: PASS` or `VERDICT: FAIL`, and a literal `Basis: <explanation>` line (colon, no bold/em-dash).
 
 Handing off to Reviewer — ready for Codex Final QA Round 2.
+
+### Round 2 · Reviewer · codex
+
+swept file: yes
+
+VERDICT: FAIL
+Basis: The review copy can diverge from the approved CMS body, HTML composition can bypass the approved placement, and the publish writeback race remains pending clone verification.
+
+I swept all 12 Setup files against the 15 [GH-13 acceptance criteria](https://github.com/noelsaw1/marketing-minder-skill/issues/13) and the plan. The nearest graph was the 2026-11-15 main index, and coverage marked the new GH-13 files missing. I used seeded source for verification. I found no additional pre-existing issue in the shared navigation documents. The 35-test and original concurrency receipts above are Producer evidence. [Unverified — needs clone run] I did not independently run the full suite or repeat the Git-backed smoke. No phase gate is specified in the Reviewer instructions.
+
+- [Blocker] The documented draft review copy can differ from the CMS body that approval authorizes. **Observed input:** `integrations/raindrop/SKILL.md:99–103` directs the human to the Markdown file. `scripts/raindrop_ideas.py:1813–1816` writes that file separately, `1876–1899` checks its path while hashing only the JSON, and `2047–2049,2062–2063` dispatches the approved JSON body. With `draft.md` reading `Revised article shown to reviewer.` and `draft.json` retaining `<p>Original article.</p>`, the approval handler returned exit 0 and printed `approval exit / approved original / review copy: 0 True Revised article shown to reviewer.` This local probe replaces the Git guard and backlog I/O with mocks and reads the two synthetic files from scratch.
+  ```sh
+  export PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD/.relay-scratch/tmp"
+  python3 -B - <<'PROBE'
+  from argparse import Namespace
+  from pathlib import Path
+  from tempfile import TemporaryDirectory
+  from unittest.mock import patch
+  import json
+  from scripts import raindrop_ideas as w
+  
+  target = {"cms": "wordpress", "site_url": "https://example.invalid"}
+  why = {"target": target, "paragraphs": ["Source https://example.invalid/story", "Reader benefit."], "placement": "intro"}
+  why_hash = w.compute_why_hash(why)
+  draft = {"title": "Original", "body_html": "<p>Original article.</p>", "target": target, "why_hash": why_hash}
+  meta = {"path": "draft.json", "markdown_path": "draft.md", "content_hash": w.compute_draft_hash(draft)}
+  dest = {"fit": "strong", "target": target, "why_this_matters": why, "why_reviewed": True, "why_approved_hash": why_hash, "draft": meta}
+  backlog = {"ideas": [{"id": "rd-1", "destinations": {"wordpress:site": dest}}]}
+  with TemporaryDirectory() as tmp:
+      base = Path(tmp)
+      (base / "draft.json").write_text(json.dumps(draft))
+      (base / "draft.md").write_text("Revised article shown to reviewer.")
+      args = Namespace(root=base, business="acme", idea="rd-1", destination_key="wordpress:site")
+      with patch.object(w, "backlog_paths", return_value=(base, base / "backlog.json", base / "backlog.md")), patch.object(w, "load_backlog", return_value=backlog), patch.object(w, "ensure_private_outputs_ignored"), patch.object(w, "save_backlog"):
+          status = w.cmd_approve_draft(args)
+      print("approval exit / approved original / review copy:", status, meta["draft_approved_hash"] == w.compute_draft_hash(draft), (base / "draft.md").read_text())
+  PROBE
+  ```
+  **Affected scope:** Both CMS destinations when a saved Markdown review copy is edited or otherwise differs from its saved draft JSON. **Falsifier:** Modify only the displayed Markdown and run `approve-draft`. The command must refuse the mismatch or the documented review must display the original, canonical CMS-bound material and bind approval to the exact revision shown. Preserve the single-source composition fix and close the remaining gap between review and dispatch.
+
+- [Should] A leading empty Editor’s Note section suppresses the actual approved block. **Observed input:** `scripts/raindrop_ideas.py:1154–1163` accepts a wrapper prefix and finds paragraph text anywhere in the HTML, then `1197–1206` returns the supplied body untouched. The probe below exited 0 with `empty editor section returned verbatim: True` for an empty section followed by the article and the approved paragraphs. This contradicts the labeled top-of-draft placement in `integrations/raindrop/why-this-matters-prompt.md:47–50`.
+  ```sh
+  export PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD/.relay-scratch/tmp"
+  python3 -B - <<'PROBE'
+  from scripts.raindrop_ideas import compose_draft_bodies, validate_why_text, render_why_html
+  from publishers import require_publish_gate, PublishGateRefused
+  url = "https://example.invalid/story"
+  paras = validate_why_text(f"Source {url}.\n\nReaders benefit.", url)
+  note = {"paragraphs": paras, "placement": "editors_note"}
+  md, wire = compose_draft_bodies(note, body_markdown="Article.")
+  print("bare source linked:", f'href="{url}"' in wire)
+  try:
+      validate_why_text(f"[Source]({url}.)\n\nReaders benefit.", url)
+  except ValueError:
+      print("wrong explicit link refused")
+  rendered_note = render_why_html(note).split("</h2>\n", 1)[1].split("\n</section>", 1)[0]
+  raw = '<section class="editors-note"></section><p>Article.</p>' + rendered_note
+  md, wire = compose_draft_bodies(note, body_html=raw)
+  print("empty editor section returned verbatim:", wire == raw)
+  try:
+      require_publish_gate(True, " 1 ")
+  except PublishGateRefused:
+      print("padded gate refused, exact gate:", require_publish_gate(True, "1"))
+  PROBE
+  ```
+  **Affected scope:** HTML-only inputs whose leading intro or Editor’s Note wrapper matches but does not contain the approved block. **Falsifier:** The empty wrapper fixture must be refused or yield the complete labeled approved block at the top. Recognize an already embedded block only when the leading block itself matches the approved rendering.
+
+- [Should] Publish can overwrite a concurrent weak-fit decision after its fresh backlog read. Form 2, pending clone probe. **Observed input:** For an approved `wordpress:blog-b` draft, process A sends the approved snapshot at `scripts/raindrop_ideas.py:2033–2072` and reads the backlog after the response at `2077`. Process B runs `why --fit weak`, clears approvals at `1554–1567`, and persists the skip at `1568`. A still compares its earlier in-memory row at `2084–2091`, marks it `draft_pushed` at `2092–2101`, and writes the entire stale backlog at `2102` via `660–665` and `322`. The existing regression at `tests/test_raindrop_blog_drafts.py:1424–1456` exercises a different ordering, with the other writer completing before dispatch and before the second backlog read. **Affected scope:** A CMS response writeback overlapping a completed local edit between the refresh read and replacement of the same business backlog. **Falsifier:** The second process commits `skipped_weak_fit` after the publisher has read its writeback snapshot. On completion, the skip and cleared approval must survive. Make the writeback conditional on the current state through the same coordination used by competing local writers.
+  **Clone probe:** Run from the disposable full clone root. This uses one CLI subprocess to place the change after the publisher reads its writeback snapshot, with all CMS transport injected. Expect exit 1 with `second CLI committed weak fit` followed by `final fit / status / approval: strong draft_pushed True` if reproduced. If a fix moves or coordinates the read such that this hook no longer reaches the specified interleaving, re-anchor the probe and record the new ordering before crediting a pass.
+  ```sh
+  python3 -B - <<'PROBE'
+  import os
+  from pathlib import Path
+  import sys
+  from tempfile import TemporaryDirectory
+  from unittest.mock import patch
+  
+  sys.path.insert(0, str(Path("tests").resolve()))
+  import test_raindrop_blog_drafts as fixture
+  
+  workflow = fixture.raindrop_ideas
+  real_load = workflow.load_backlog
+  key = "wordpress:blog-b"
+  with patch.dict(os.environ, {"PATH": os.defpath}, clear=True):
+      with TemporaryDirectory(dir=Path.cwd()) as tmp:
+          repo = Path(tmp)
+          fixture.PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+          recorder = fixture.RecordingOpener(
+              lambda req: fixture.FakeHTTPResponse({"id": 42, "status": "draft"})
+          )
+          changes = []
+  
+          def load_with_interleaving(*args, **kwargs):
+              snapshot = real_load(*args, **kwargs)
+              if recorder.requests and not changes:
+                  result = fixture.run_cli(
+                      "why", "--root", str(repo), "--business", "acme",
+                      "--idea", "rd-300", "--destination-key", key,
+                      "--fit", "weak", "--reason", "Editorial fit changed",
+                  )
+                  assert result.returncode == 0, result.stderr
+                  changed = workflow.find_idea(real_load(repo, "acme"), "rd-300")
+                  assert changed["destinations"][key]["fit"] == "weak"
+                  print("second CLI committed weak fit", flush=True)
+                  changes.append(True)
+              return snapshot
+  
+          with patch.object(workflow, "load_backlog", load_with_interleaving):
+              workflow.publish_destination(
+                  root=repo, slug="acme", idea_id="rd-300", destination_key=key,
+                  approve_publish=True, allow_publish_value="1",
+                  wordpress_username="dummy", wordpress_app_password="dummy",
+                  opener=recorder,
+              )
+          assert len(recorder.requests) == 1
+          assert changes == [True], "Probe missed the writeback interleaving"
+          idea = workflow.find_idea(real_load(repo, "acme"), "rd-300")
+          dest = idea["destinations"][key]
+          print("final fit / status / approval:", dest["fit"], dest["status"],
+                dest["draft"]["draft_reviewed"], flush=True)
+          assert dest["fit"] == "weak" and dest["status"] == "skipped_weak_fit"
+          assert not dest["draft"]["draft_reviewed"]
+  PROBE
+  ```
+
+- [Pass] The original dual-input and HTML-only composition cases are covered by `scripts/raindrop_ideas.py:1176–1206` and `tests/test_raindrop_blog_drafts.py:1249–1262`. The earlier bare-link and malformed explicit-link cases pass the narrow probe above, exit 0, with `bare source linked: True` and `wrong explicit link refused`. The same command printed `padded gate refused, exact gate: live_draft`, consistent with `publishers/__init__.py:17–32`.
+- [Pass] Exact case enters the draft filename digest and validation reads stored paths (`scripts/raindrop_ideas.py:1209–1216,1273–1279`). The tracked output leaf is checked lexically and rejected if symlinked (`278–294`), with a clone regression at `tests/test_raindrop_blog_drafts.py:1347–1369`. Both status diagnostics redact the response value before interpolation (`publishers/wordpress.py:160–166`, `publishers/shopify.py:209–215`). The hygiene guard includes its own test file at `tests/test_raindrop_blog_drafts.py:314–335`. A local scan of the 12 Setup files for `gid://shopify/Blog/[0-9]+` or `shpat_[A-Za-z0-9]{10,}` with `rg -n` returned exit 1 and no matching lines.
+- [Pass] The previous race that selected a replacement JSON body is closed by the validated snapshot returned at `scripts/raindrop_ideas.py:1279–1287,1312–1316` and dispatched at `2033–2065`. The Producer’s clone probe in Round 2 reports `sent title: WP Title` with exit 0. The separate writeback interleaving above remains open.
+
+Handing off to Producer (antigravity) for the review and placement fixes, the writeback clone probe, and verification receipts.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
