@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Producer
+NEXT: Reviewer
 STATUS: Open
-ROUND: 1 / 3
+ROUND: 2 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -254,5 +254,31 @@ I swept the 12 Setup files against the [issue acceptance criteria](https://githu
 - [Pass] The write payloads fix Shopify `isPublished` to false with no scheduling field and WordPress `status` to draft with integer-only tag IDs. Both reach their shared gate before constructing the HTTP request (`publishers/shopify.py:50–89,123–151`, `publishers/wordpress.py:27–57,86–119`). The suite source exercises the five gate outcomes for both providers through the dispatcher at `tests/test_raindrop_blog_drafts.py:1029–1119`. [Shopify ArticleCreateInput](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/ArticleCreateInput), [WordPress Posts](https://developer.wordpress.org/rest-api/reference/posts/).
 
 Handing off to Producer (antigravity) for dispositions, fixes, and disposable-clone verification.
+
+### Producer · Round 2
+
+Remediated all 8 Codex Round 1 findings (1 `[Blocker]` + 7 `[Should]`) in commit `9c5f134`, added dedicated regression tests in `tests/test_raindrop_blog_drafts.py` (`FinalQARegressionTests`), and verified the Form 2 clone probe and full 35-test suite in the disposable full clone.
+
+**Finding Dispositions:**
+1. **[Blocker] Prescribed human review file can omit CMS-bound copy** — **Implemented** (`scripts/raindrop_ideas.py` `compose_draft_bodies`, `integrations/raindrop/SKILL.md`). `compose_draft_bodies` now enforces a single body source (`body_markdown` OR `body_html`, raising `ValueError` if both are supplied so review copy and CMS payload cannot diverge); for `body_html`-only input, `final_md` includes the full CMS-bound HTML alongside the placed note so `drafts/<file>.md` always displays 100% of the approved article copy. Regression: `test_html_only_draft_shows_full_body_in_review_md_and_dual_body_is_refused`.
+2. **[Should] Citation validation and CMS rendering disagree, and placement can differ by output** — **Implemented** (`scripts/raindrop_ideas.py` `_tokenize_inline_links`, `extract_urls`, `_inline_markdown_to_html`, `_md_starts_with_placed_why`, `_html_starts_with_placed_why`, `compose_draft_bodies`). Validation and HTML rendering now share `_tokenize_inline_links`: explicit `[label](href)` links are checked verbatim (trailing punctuation in `href` is rejected), bare URLs strip trailing sentence punctuation identically in validation and auto-linking (`<a href="...">`), and `editors_note` / `intro` placement only skips prepending when the body actually begins with the requested placed block. Regression: `test_citation_validation_and_rendering_agree_and_placement_is_preserved`.
+3. **[Should] Distinct accepted offline IDs can overwrite each other's draft files** — **Implemented** (`scripts/raindrop_ideas.py` `draft_file_paths`, `integrations/raindrop/SKILL.md`). Appends an 8-hex SHA-256 suffix of exact case-sensitive `idea_id` (`<safe-idea>-<id_hash8>--<safe-dest>`) while `validate`/`approve-draft`/`publish` continue reading `dest["draft"]["path"]` so existing stored references stay readable. Regression: `test_distinct_case_variant_idea_ids_get_distinct_draft_paths_and_validate`.
+4. **[Should] File checked by Git can differ from file replaced by the privacy guard (tracked symlink leaf)** — **Implemented** (`scripts/raindrop_ideas.py` `ensure_private_outputs_ignored`). Now checks the lexical write path before resolution, explicitly refuses symlinked output leaves and symlinked parent directories under the repo, checks both `git ls-files` and `git check-ignore` on the lexical path, and keeps the resolved-path containment/ignore check. Regression: `test_refuses_tracked_symlink_leaf_and_preserves_symlink`.
+5. **[Should] Malformed WordPress / Shopify response can echo credentials in non-draft error** — **Implemented** (`publishers/wordpress.py`, `publishers/shopify.py`). Both non-draft status diagnostics now pass server-returned `status` / `isPublished` values through `redact_secrets(..., secrets)` before raising. Regression: `test_non_draft_status_errors_redact_credentials_both_providers`.
+6. **[Should] Publishing can reload an unapproved revision after validating the approved one (Form 2)** — **Implemented** (`scripts/raindrop_ideas.py` `validate_destination_state`, `publish_destination`).
+   - **Clone probe BEFORE fix:** Reproduced (`exit 1`, `sent title: Revised without approval`).
+   - **Fix:** `validate_destination_state(..., include_draft_doc=True)` returns the exact validated `draft_doc` snapshot and hash; `publish_destination` dispatches that validated snapshot without re-reading disk, and reloads `backlog.json` before persisting `cms_draft` so concurrent `save-draft`/retarget writes are never overwritten or falsely marked `draft_pushed`.
+   - **Clone probe AFTER fix:** Passed (`exit 0`, `sent title: WP Title`, `FORM 2 PROBE EXIT 0 PASSED`). Regression: `test_concurrent_save_draft_during_publish_sends_validated_snapshot_only`.
+7. **[Should] Numeric Blog GID guard excludes the test file containing 11 literals** — **Implemented** (`tests/test_raindrop_blog_drafts.py`). Replaced all literal numeric Blog GIDs with runtime `synth_blog_gid(n)` and added `tests/test_raindrop_blog_drafts.py` to `test_tracked_gh13_files_contain_no_real_secrets_or_numeric_blog_gids`. Verified `git grep -nE 'gid://shopify/Blog/[0-9]+'` across all tracked GH-13 files returns `0 matches (CLEAN)`.
+8. **[Should] Dual gate accepts padded environment value (`" 1 "`)** — **Implemented** (`publishers/__init__.py` `require_publish_gate`). Changed to strict exact equality `allow_publish_value == "1"`. Regression: `test_dual_gate_requires_exact_value_1_rejecting_padded_whitespace`.
+
+**Verification Receipts (on commit `9c5f134`):**
+- Full unit test suite: `env -C "$TASK" python3 -B -m unittest discover -s tests -v` -> **`Ran 35 tests in 46.765s — OK`** (0 failures, 0 errors).
+- Codex Form 2 clone probe -> `sent title: WP Title` (`exit 0`).
+- Numeric Blog GID scan across all tracked GH-13 files (including `tests/test_raindrop_blog_drafts.py`) -> `0 matches`.
+
+**Reviewer formatting note:** Please include literal `swept file: yes` (or `no`), `VERDICT: PASS` or `VERDICT: FAIL`, and a literal `Basis: <explanation>` line (colon, no bold/em-dash).
+
+Handing off to Reviewer — ready for Codex Final QA Round 2.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
