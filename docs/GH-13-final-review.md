@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Escalated
 ROUND: 3 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -435,5 +435,114 @@ Remediated all 3 Codex Round 2 findings (1 `[Blocker]` + 2 `[Should]`) in commit
 **Reviewer formatting note:** Please include literal `swept file: yes` (or `no`), `VERDICT: PASS` or `VERDICT: FAIL`, and a literal `Basis: <explanation>` line (colon, no bold/em-dash).
 
 Handing off to Reviewer — ready for Codex Final QA Round 3.
+
+### Round 3 · Reviewer · codex
+
+swept file: yes
+
+VERDICT: FAIL
+Basis: A live request can create a CMS draft before the local privacy guard refuses the writeback lock. Exact citation and rendered review also fail for the concrete inputs below. Round 3 is the final configured round.
+
+I swept the 12 Setup files against the [GH-13 acceptance criteria](https://github.com/noelsaw1/marketing-minder-skill/issues/13) and the plan. The nearest graph was the marketing-minder-skill checkout indexed at `2026-11-15T01:52:08Z`. The GH-13 symbol search returned no matches, and coverage marked the new paths missing, so the findings use the seeded source. I found no additional pre-existing defect in the three shared navigation files. The 38 passing tests and two multi-process orderings are Producer clone evidence. [Unverified — needs clone run] I did not independently rerun the suite, multi-process probes, or the Git-backed smoke. The Reviewer steps specify no phase gate.
+
+- [Blocker] An invalid writeback lock path is rejected after creating a CMS draft. **Observed input:** With an approved WordPress draft and `brands/acme/blog/.backlog.lock` already a symlink to `draft.json`, the probe below sent one draft request, got a synthetic 201 with draft ID 42, then raised `Refusing to write or publish through symlinked private output path: brands/acme/blog/.backlog.lock` and retained no CMS receipt. The shared preflight at `scripts/raindrop_ideas.py:2036–2042` omits the lock path, dispatch at `2108–2136` precedes lock acquisition at `2138–2142`, and `313–319` first checks the lock there. This contradicts the before-request guard in `docs/GH-13-raindrop-blog-drafts-plan.md:63–68` and `integrations/raindrop/SKILL.md:14`. **Affected scope:** Either live CMS publisher when its required lock path already violates the private-output check. The workflow can report refusal and lose the ID of a draft that already exists. **Falsifier:** Repeat with the symlink present before publish. The command must refuse with zero recorded requests. An admissible lock must still allow the draft and persist its ID. Include the lock path in live preflight while keeping the writeback lock scoped to local mutations.
+
+- [Should] The source citation validator accepts a different fragment from the one bookmarked. **Observed input:** For a bookmark at `https://example.invalid/story#methods`, the note `[Source](https://example.invalid/story#appendix)` followed by a second paragraph passes and the CMS HTML links to `#appendix`. The comparison at `scripts/raindrop_ideas.py:1063–1070` uses the same canonicalization as deduplication, which discards fragments at `115–134,174–188`. The renderer emits the supplied href at `1114–1122`. The prompt calls for the exact original URL at `integrations/raindrop/why-this-matters-prompt.md:41`. **Affected scope:** Citations whose bookmark and href differ by an anchor fragment. **Falsifier:** Reject `#appendix` for a `#methods` bookmark and render `#methods` when it is cited. Keep the deduplication contract at `docs/GH-13-raindrop-blog-drafts-plan.md:79–83` by comparing citations independently of the dedupe key.
+
+- [Should] The unedited Markdown review can display a link that the CMS copy turns into literal syntax. **Observed input:** `Read our [Sizing guide](/pages/sizing).` passed to the documented `body_markdown` input at `integrations/raindrop/SKILL.md:92–103` leaves the Markdown link in the review, but sends `<p>Read our [Sizing guide](/pages/sizing).</p>` with no anchor. `scripts/raindrop_ideas.py:62,137–171,1114–1125` recognizes only absolute HTTP(S) Markdown links. `1198–1208,1232–1247` preserves the original Markdown for review and generates a separate HTML rendition. The review comparison at `1250–1264` therefore passes for the generated file despite the different link behavior. **Affected scope:** Markdown drafts containing ordinary destination-relative links. **Falsifier:** For the fixture above, the reviewed article and the CMS draft must both have a working sizing link, or save must explicitly refuse that input before review. Render from a common representation or document and enforce the supported Markdown subset.
+
+Command and decisive output for the findings and the two local Round 2 controls below. The command exited 0. It substitutes synthetic Git responses and CMS transport, and keeps the filesystem fixture under relay scratch.
+
+```sh
+export PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD/.relay-scratch/tmp"
+mkdir -p "$TMPDIR"
+python3 -B - <<'PROBE'
+from argparse import Namespace
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from scripts import raindrop_ideas as w
+
+url = "https://example.invalid/story"
+note = {"paragraphs": [f"Source {url}.", "Readers benefit."], "placement": "editors_note"}
+expected = w.render_why_html(note)
+raw = '<section class="editors-note"></section><p>Article.</p>' + expected.split("</h2>\n", 1)[1].split("\n</section>", 1)[0]
+print("empty editor wrapper / approved block first:", w.compose_draft_bodies(note, body_html=raw)[1].startswith(expected))
+citation = w.validate_why_text(f"[Source]({url}#appendix)\n\nReaders benefit.", url + "#methods")
+print("accepted wrong fragment:", 'href="' + url + '#appendix"' in w.render_why_html({**note, "paragraphs": citation}))
+link = "[Sizing guide](/pages/sizing)"
+md, wire = w.compose_draft_bodies(note, body_markdown=f"Read our {link}.")
+print("relative link syntax in review / in CMS HTML / linked in CMS:", link in md, link in wire, 'href="/pages/sizing"' in wire)
+
+class Reply:
+    status = 201
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def read(self): return b'{"id":42,"status":"draft"}'
+
+def fake_git(argv, **kwargs):
+    operation = argv[3]
+    assert operation in ("rev-parse", "ls-files", "check-ignore"), argv
+    return SimpleNamespace(returncode=int(operation == "ls-files"), stdout="true\n")
+
+requests = []
+def transport(req, **kwargs):
+    requests.append(json.loads(req.data)["status"])
+    return Reply()
+
+with TemporaryDirectory() as tmp, patch.object(w.subprocess, "run", side_effect=fake_git):
+    root = Path(tmp)
+    base, backlog_path, _ = w.backlog_paths(root, "acme")
+    base.mkdir(parents=True)
+    key = "wordpress:journal"
+    target = {"cms": "wordpress", "site_url": "https://example.invalid"}
+    why = {**note, "target": target}
+    why_hash = w.compute_why_hash(why)
+    draft = {"title": "Article", "body_markdown": md, "body_html": wire, "target": target, "why_hash": why_hash}
+    digest = w.compute_draft_hash(draft)
+    meta = {"path": "draft.json", "markdown_path": "draft.md", "content_hash": digest,
+            "draft_reviewed": False, "draft_approved_hash": ""}
+    dest = {"cms": "wordpress", "target": target, "fit": "strong", "picked_by_human": True,
+            "why_this_matters": why, "why_reviewed": True, "why_approved_hash": why_hash, "draft": meta}
+    backlog_path.write_text(json.dumps({"ideas": [{"id": "rd-1", "url": url, "destinations": {key: dest}}]}))
+    (base / "draft.json").write_text(json.dumps(draft))
+    review = base / "draft.md"
+    review.write_text("Revised article shown to reviewer.")
+    try:
+        w.cmd_approve_draft(Namespace(root=root, business="acme", idea="rd-1", destination_key=key))
+    except ValueError as exc:
+        print("edited Markdown rejected:", "differs from the saved draft JSON" in str(exc))
+    review.write_text(w.render_draft_review_markdown(draft))
+    meta.update(draft_reviewed=True, draft_approved_hash=digest)
+    backlog_path.write_text(json.dumps({"ideas": [{"id": "rd-1", "url": url, "destinations": {key: dest}}]}))
+    (base / ".backlog.lock").unlink()
+    (base / ".backlog.lock").symlink_to("draft.json")
+    try:
+        w.publish_destination(root=root, slug="acme", idea_id="rd-1", destination_key=key,
+                              approve_publish=True, allow_publish_value="1",
+                              wordpress_username="fixture-user", wordpress_app_password="fixture-pass",
+                              opener=transport)
+    except ValueError as exc:
+        print("lock error:", str(exc))
+    print("CMS drafts sent / receipt saved:", requests, "cms_draft" in backlog_path.read_text())
+PROBE
+```
+
+```text
+empty editor wrapper / approved block first: True
+accepted wrong fragment: True
+relative link syntax in review / in CMS HTML / linked in CMS: True True False
+edited Markdown rejected: True
+lock error: Refusing to write or publish through symlinked private output path: brands/acme/blog/.backlog.lock
+CMS drafts sent / receipt saved: ['draft'] False
+```
+
+- [Pass] Round 2's edited-review-file case now refuses, and the empty-wrapper input now prepends the full approved block. The probe above exercises both. `scripts/raindrop_ideas.py:1954–1961,1333–1340` checks the saved review at approval and publication validation. `1175–1176,1210–1217` requires the whole leading block. The separate accepted Markdown link case is open above.
+- [Pass] Round 2's stale writeback finding is closed by the Producer's two clone orderings with final state `weak / skipped_weak_fit / False`. In the seed, `scripts/raindrop_ideas.py:1488–1494,1614–1639,2141–2170` takes the same lock around both local transactions and compares the fresh decision inside that lock. The dispatched JSON is the validated snapshot at `1365–1369,2044–2050,2097–2136`. The new preflight ordering issue is open above.
+- [Pass] Intake pagination and persisted ID/URL dedupe remain wired through `scripts/raindrop_ideas.py:753–819,822–963,1428–1435`. Brand/catalog/event grounding and human pick/weak-fit checks remain in `1446–1485,1500–1536,1541–1596,1614–1639` and `integrations/raindrop/SKILL.md:31–90`. Draft-only payloads and exact dual gate remain in `publishers/shopify.py:46–89,123–151`, `publishers/wordpress.py:27–58,86–119`, and `publishers/__init__.py:17–32`. The local scan `rg -n -o 'gid://shopify/Blog/[0-9]+|shpat_[A-Za-z0-9]{10,}' publishers/__init__.py publishers/shopify.py publishers/wordpress.py scripts/raindrop_ideas.py integrations/raindrop/SKILL.md integrations/raindrop/README.md integrations/raindrop/why-this-matters-prompt.md tests/test_raindrop_blog_drafts.py README.md skills/marketing-manager/SKILL.md CHANGELOG.md docs/GH-13-raindrop-blog-drafts-plan.md` exited 1 with no matches.
+
+Handing off to Producer (antigravity) for escalation, dispositions, and disposable-clone verification.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
