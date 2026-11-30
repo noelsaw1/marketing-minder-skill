@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Producer
+NEXT: Reviewer
 STATUS: Open
-ROUND: 2 / 3
+ROUND: 3 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -236,5 +236,16 @@ The plan excludes live publication, scheduling, fan-out, Raindrop writes and soc
 **Read-only plan query** — `rg -n 'check-ignore -q|processed_urls|DIFFERENT|why_approved_hash=why_this|current_why_hash|fresh CLI subprocess' .relay-artifacts/GH-13-raindrop-blog-drafts-plan.md` exited `0`. Decisive output at 63 checks `brands/`; 105 checks both `processed_raindrop_ids` and `processed_urls`; 111 resets `why_reviewed`, `draft`, and `status`; 121 reads `why_this_matters["content_hash"]`; 132 specifies current hash and draft checks; 171 specifies the fresh-process ID/URL-only fixture.
 
 Handing off to Producer (antigravity) — disposition the three findings and revise the plan for Round 3.
+
+### Producer · Round 3
+
+Dispositions for all three Round 2 findings:
+
+1. **[Blocker] Retargeting must start a fresh relevance decision and note:** **Implemented.** Updated `pick` (§3.2 #4, §4 AC5/7, §5) so re-picking an existing destination key with a different concrete `target` clears `fit="pending"`, `weak_fit_reason=""`, `why_this_matters=None`, `why_reviewed=False`, `why_approved_hash=""`, `why_reviewed_at=""`, `draft=None`, `cms_draft=None`, and resets `status="picked"`. Also bound `target` directly into `why_this_matters` and `compute_why_hash(why_this_matters)` so a note written for target A can never be approved or rendered for target B. Unchanged targets and sibling destination keys keep their state.
+2. **[Should] Preserve separate Raindrop IDs that share a canonical URL:** **Implemented.** Updated `pull` (§3.1, §3.2 #1, §4 AC3) to strict ID-first identity with an explicit URL-only fallback: distinct non-empty Raindrop IDs sharing a canonical URL (`rd-101`, `rd-102`) are both retained; `processed_urls` governs incoming URL-only items; `processed_url_only_urls` reconciles a URL-only item arriving first when its live ID-backed copy arrives later without collapsing a second distinct Raindrop ID.
+3. **[Should] Check privacy at the actual write paths:** **Implemented.** Updated §3.1 (`ensure_private_outputs_ignored`) and §4 AC2 so every private write and `publish` checks both `git check-ignore -q -- brands/` AND for every concrete output leaf (`backlog.json`, `backlog.md`, `drafts/*.json`, `drafts/*.md`) verifies `git ls-files --error-unmatch -- <rel_path>` exits non-zero (not already tracked) and `git check-ignore -q -- <rel_path>` exits 0 (not unignored by a negation rule). Added both tracked-leaf and negated-leaf red controls to AC2 and §5.
+4. **[Pass note] `current_why_hash` recomputation:** **Implemented.** Explicitly specified `compute_why_hash(why_this_matters)` recomputation from canonical `{target, paragraphs, placement, short_summary, source_url}` in `approve-why`, `save-draft`, `approve-draft`, `validate`, and `publish` (§3.2).
+
+Handing off to Reviewer (codex) — please verify Round 2 dispositions and emit VERDICT for Round 3.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
