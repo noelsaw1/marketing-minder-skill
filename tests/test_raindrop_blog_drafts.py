@@ -1573,5 +1573,104 @@ class FinalQARegressionTests(unittest.TestCase):
             self.assertFalse(dest["draft"]["draft_reviewed"])
 
 
+    def test_publish_refuses_invalid_backlog_lock_before_cms_dispatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+            base, json_path, _ = raindrop_ideas.backlog_paths(repo, "acme")
+            lock_path = base / ".backlog.lock"
+            if lock_path.exists() or lock_path.is_symlink():
+                lock_path.unlink()
+            lock_path.symlink_to("backlog.json")
+
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({"id": 99, "status": "draft"}))
+            with self.assertRaises(ValueError) as ctx:
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id="rd-300",
+                    destination_key="wordpress:blog-b",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    wordpress_username="dummy",
+                    wordpress_app_password="dummy",
+                    opener=recorder,
+                )
+            self.assertIn("symlinked private output path", str(ctx.exception))
+            self.assertIn(".backlog.lock", str(ctx.exception))
+            self.assertEqual(recorder.requests, [], "Must refuse symlinked lock before any CMS HTTP call")
+            dest = raindrop_ideas.find_idea(raindrop_ideas.load_backlog(repo, "acme"), "rd-300")["destinations"]["wordpress:blog-b"]
+            self.assertIsNone(dest["cms_draft"])
+
+            # Also refuse when .backlog.lock is a directory instead of a regular file.
+            lock_path.unlink()
+            lock_path.mkdir()
+            with self.assertRaises(ValueError) as ctx_dir:
+                raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id="rd-300",
+                    destination_key="wordpress:blog-b",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    wordpress_username="dummy",
+                    wordpress_app_password="dummy",
+                    opener=recorder,
+                )
+            self.assertIn("not a regular file", str(ctx_dir.exception))
+            self.assertEqual(recorder.requests, [], "Must refuse non-file lock before any CMS HTTP call")
+
+    def test_why_citation_requires_matching_fragment_while_dedupe_ignores_fragment(self):
+        base_url = "https://example.invalid/story"
+        bookmarked = base_url + "#methods"
+
+        # Dedupe canonicalization still collapses fragments to one canonical story URL.
+        self.assertEqual(
+            raindrop_ideas.canonicalize_url(bookmarked),
+            raindrop_ideas.canonicalize_url(base_url + "#appendix"),
+        )
+
+        # Citation validation must reject a different fragment or a missing fragment.
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text(
+                "[Source]({0}#appendix)\n\nReaders benefit.".format(base_url),
+                bookmarked,
+            )
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text(
+                "[Source]({0})\n\nReaders benefit.".format(base_url),
+                bookmarked,
+            )
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text(
+                "[Source]({0}#appendix)\n\nReaders benefit.".format(base_url),
+                base_url,
+            )
+
+        # Matching fragment passes and renders verbatim in the HTML anchor.
+        paras = raindrop_ideas.validate_why_text(
+            "[Source]({0})\n\nReaders benefit.".format(bookmarked),
+            bookmarked,
+        )
+        html_block = raindrop_ideas.render_why_html({"paragraphs": paras, "placement": "editors_note"})
+        self.assertIn('href="{0}"'.format(bookmarked), html_block)
+
+    def test_markdown_body_renders_destination_relative_and_anchor_links_safely(self):
+        url = "https://example.invalid/story"
+        note = {"paragraphs": ["Source {0}.".format(url), "Readers benefit."], "placement": "editors_note"}
+        body_md = (
+            "Read our [Sizing guide](/pages/sizing) and [fit chart](/pages/sizing?unit=cm#boots).\n\n"
+            "Jump to [summary](#summary) and ignore [bad](javascript:alert(1)) or [proto](//evil.invalid/x)."
+        )
+        md, wire = raindrop_ideas.compose_draft_bodies(note, body_markdown=body_md)
+        self.assertIn("[Sizing guide](/pages/sizing)", md)
+        self.assertIn('<a href="/pages/sizing">Sizing guide</a>', wire)
+        self.assertIn('<a href="/pages/sizing?unit=cm#boots">fit chart</a>', wire)
+        self.assertIn('<a href="#summary">summary</a>', wire)
+        self.assertNotIn("[Sizing guide](/pages/sizing)", wire)
+        self.assertNotIn('href="javascript:', wire)
+        self.assertNotIn('href="//evil.invalid', wire)
+
+
 if __name__ == "__main__":
     unittest.main()

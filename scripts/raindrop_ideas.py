@@ -59,7 +59,10 @@ MAX_VERBATIM_EXCERPT_CHARS = 200
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 H2_RE = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
-MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\((https?://[^)\s]+)\)", re.IGNORECASE)
+MARKDOWN_LINK_RE = re.compile(
+    r"\[[^\]]*\]\(((?:https?://[^)\s]+|/(?!/)[^)\s]*|#[A-Za-z0-9._~:/?@!$&'*+,;=-]+))\)",
+    re.IGNORECASE,
+)
 BARE_URL_RE = re.compile(r"https?://[^\s<>)\]]+", re.IGNORECASE)
 DOUBLE_QUOTE_RE = re.compile(r'"([^"]+)"|\u201c([^\u201d]+)\u201d')
 PROVENANCE_MARK_RE = re.compile(r"\[(?:site:[^\]]+|owner|guess|unknown)\]")
@@ -108,7 +111,7 @@ def parse_iso_date(value):
         raise ValueError("Expected YYYY-MM-DD date, got {0!r}".format(value))
 
 
-def canonicalize_url(url):
+def canonicalize_url(url, preserve_fragment=False):
     if not isinstance(url, str) or not url.strip():
         raise ValueError("URL must be a non-empty http(s) URL")
     raw = url.strip()
@@ -131,6 +134,8 @@ def canonicalize_url(url):
     rebuilt = "{0}://{1}{2}".format(scheme, netloc, path)
     if query:
         rebuilt += "?" + query
+    if preserve_fragment and parsed.fragment:
+        rebuilt += "#" + parsed.fragment
     return rebuilt
 
 
@@ -171,18 +176,20 @@ def _tokenize_inline_links(text):
     return tokens
 
 
-def extract_urls(text):
-    """Extract canonicalized URLs using the same link rules as HTML rendering.
+def extract_urls(text, preserve_fragment=False):
+    """Extract canonicalized HTTP(S) URLs using the same link rules as HTML rendering.
 
     Explicit markdown links [label](href) are checked verbatim (no punctuation
     stripping on href); bare URLs outside markdown links strip trailing
-    sentence punctuation identically to auto-linking.
+    sentence punctuation identically to auto-linking. Non-HTTP(S) relative links
+    (e.g. /pages/sizing) are skipped here because source citations require the
+    bookmarked HTTP(S) URL.
     """
     found = set()
     for kind, _label, href in _tokenize_inline_links(text):
         if kind in ("md_link", "bare_url"):
             try:
-                found.add(canonicalize_url(href))
+                found.add(canonicalize_url(href, preserve_fragment=preserve_fragment))
             except ValueError:
                 pass
     return found
@@ -315,10 +322,17 @@ def backlog_lock(root, slug):
     base, _json_path, _md_path = backlog_paths(root, slug)
     lock_path = base / ".backlog.lock"
     ensure_private_outputs_ignored(root, [lock_path])
+    if lock_path.exists() and not lock_path.is_file():
+        raise ValueError(
+            "Refusing to write or publish: lock path is not a regular file: {0}".format(
+                lock_path.relative_to(Path(root).resolve()).as_posix()
+            )
+        )
     ensure_private_dir(base)
-    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(lock_path), flags, 0o600)
     try:
-        os.chmod(lock_path, 0o600)
+        os.fchmod(fd, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield lock_path
     finally:
@@ -1060,8 +1074,8 @@ def validate_why_text(text, source_url, source_excerpt=""):
                 len(paragraphs)
             )
         )
-    expected_canonical = canonicalize_url(source_url)
-    cited_urls = extract_urls(text)
+    expected_canonical = canonicalize_url(source_url, preserve_fragment=True)
+    cited_urls = extract_urls(text, preserve_fragment=True)
     if expected_canonical not in cited_urls:
         raise ValueError(
             "'Why this matters' note must cite and link the exact source URL ({0})".format(
@@ -2034,12 +2048,19 @@ def publish_destination(
     dest = find_destination(idea, destination_key)
 
     draft_meta = dest.get("draft") or {}
-    paths_to_check = [json_path, md_path]
+    lock_path = base / ".backlog.lock"
+    paths_to_check = [json_path, md_path, lock_path]
     if draft_meta.get("path"):
         paths_to_check.append(base / draft_meta["path"])
     if draft_meta.get("markdown_path"):
         paths_to_check.append(base / draft_meta["markdown_path"])
     ensure_private_outputs_ignored(root_path, paths_to_check)
+    if lock_path.exists() and not lock_path.is_file():
+        raise ValueError(
+            "Refusing to write or publish: lock path is not a regular file: {0}".format(
+                lock_path.relative_to(root_path).as_posix()
+            )
+        )
 
     report = validate_destination_state(
         root_path, slug, idea, destination_key, require_draft=True, include_draft_doc=True
