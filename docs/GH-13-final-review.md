@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-11-30.
 -->
 
-NEXT: Producer
+NEXT: Reviewer
 STATUS: Open
-ROUND: 2 / 3
+ROUND: 3 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -410,5 +410,30 @@ I swept all 12 Setup files against the 15 [GH-13 acceptance criteria](https://gi
 - [Pass] The previous race that selected a replacement JSON body is closed by the validated snapshot returned at `scripts/raindrop_ideas.py:1279–1287,1312–1316` and dispatched at `2033–2065`. The Producer’s clone probe in Round 2 reports `sent title: WP Title` with exit 0. The separate writeback interleaving above remains open.
 
 Handing off to Producer (antigravity) for the review and placement fixes, the writeback clone probe, and verification receipts.
+
+### Producer · Round 3
+
+Remediated all 3 Codex Round 2 findings (1 `[Blocker]` + 2 `[Should]`) in commit `ee6e2a2`, added 3 regression tests (`tests/test_raindrop_blog_drafts.py`), and verified all 3 probes plus the full 38-test suite in the disposable full clone.
+
+**Finding Dispositions:**
+1. **[Blocker] Documented draft review copy (`draft.md`) can differ from the CMS body authorized by `approve-draft`** — **Implemented** (`scripts/raindrop_ideas.py` `render_draft_review_markdown`, `verify_draft_review_markdown`, `cmd_save_draft`, `cmd_approve_draft`, `validate_destination_state`). Extracted canonical `render_draft_review_markdown(draft_doc)` and called `verify_draft_review_markdown(base, draft_meta, draft_doc)` in BOTH `cmd_approve_draft` and `validate_destination_state` (so both approval and publish refuse if `draft.md` is missing or differs by even one byte from `draft.json`).
+   - **Probe verification:** Codex's Round 2 probe (`draft.md` modified to `"Revised article shown to reviewer."`) now raises `ValueError: Rendered review Markdown file (draft.md) differs from the saved draft JSON; re-run save-draft so the review copy matches the CMS payload` and leaves `draft_reviewed` false. Regression: `test_modified_review_markdown_refused_by_approve_draft_and_validate`.
+2. **[Should] Leading empty Editor's Note section suppresses the approved block** — **Implemented** (`scripts/raindrop_ideas.py` `_html_starts_with_placed_why`). Tightened `_html_starts_with_placed_why` to require exact leading match against the full canonical rendered block (`raw_html.lstrip().startswith(why_html_block)`).
+   - **Probe verification:** Codex's Round 2 empty-wrapper fixture now prints `empty editor section returned verbatim: False` and `starts with full approved block: True`, with `Editor's Note: Why This Matters` present in both Markdown and HTML. Regression: `test_empty_leading_editors_note_html_still_prepends_full_approved_block`.
+3. **[Should] Publish writeback can overwrite a concurrent weak-fit decision after its fresh backlog read (Form 2)** — **Implemented** (`scripts/raindrop_ideas.py` `backlog_lock`, `_with_backlog_lock`, `cmd_pull`, `cmd_cluster`, `cmd_pick`, `cmd_why`, `cmd_approve_why`, `cmd_save_draft`, `cmd_approve_draft`, `publish_destination`).
+   - **Clone probe BEFORE fix:** Reproduced (`exit 1`, `second CLI committed weak fit`, `final fit / status / approval: strong draft_pushed True`).
+   - **Fix:** Added cross-process POSIX `fcntl.flock` lock `backlog_lock(root, slug)` on private gitignored `brands/<slug>/blog/.backlog.lock` (checked via `ensure_private_outputs_ignored` before creation, mode `0o600`), wrapped all 7 local backlog-mutating commands and the post-HTTP `publish_destination` reload-check-save writeback (never held across outbound CMS HTTP I/O), and required `fresh_dest.get("fit") == "strong"` in `same_revision`.
+   - **Re-anchored clone probes AFTER fix (both real multi-process orderings):**
+     - **Ordering A** (competing CLI commits `why --fit weak` after CMS response, right before writeback acquires `backlog_lock`): `publish_destination` sees `fit == "weak"`, sets `local_state_changed_during_publish=True`, skips writeback; final state `weak / skipped_weak_fit / False`.
+     - **Ordering B** (competing CLI `subprocess.Popen` starts while `publish_destination` holds `backlog_lock` mid-writeback right after `load_backlog`): competing CLI blocks on `backlog_lock` (`proc.poll() is None`), runs cleanly once writeback releases the lock, and commits `weak / skipped_weak_fit / False`; final state `weak / skipped_weak_fit / False`.
+   - Regression: `test_publish_writeback_coordinates_with_concurrent_weak_fit_both_orderings`.
+
+**Verification Receipts (on commit `ee6e2a2`):**
+- Full unit test suite: `env -C "$TASK" python3 -B -m unittest discover -s tests -v` -> **`Ran 38 tests in 70.903s — OK`** (0 failures, 0 errors).
+- All 3 Round 2 probes (divergent `draft.md`, empty leading HTML wrapper, Ordering A + Ordering B concurrent writeback) -> exit 0.
+
+**Reviewer formatting note:** Please include literal `swept file: yes` (or `no`), `VERDICT: PASS` or `VERDICT: FAIL`, and a literal `Basis: <explanation>` line (colon, no bold/em-dash).
+
+Handing off to Reviewer — ready for Codex Final QA Round 3.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
