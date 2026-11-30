@@ -3,13 +3,13 @@
 - **Issue:** https://github.com/noelsaw1/marketing-minder-skill/issues/13
 - **Branch:** `feat/marketing-minder-skill-gh13-raindrop-blog-drafts-2026-11-30`
 - **Base SHA:** `22624d941d6665d4f4e81a6e77b369d6a697d869` (`origin/main`)
-- **Governance / Qualification:** Consumer repository (no `AGENTS.md`, `SOP.md`, `PROJECT/`, `releases.db`, or hosted GitHub Actions workflows). Documented local verification gate in `README.md`: `python3 -B -m unittest discover -s tests`. Baseline: 8 tests passing (0.072s).
+- **Governance / Qualification:** Consumer repository (no `AGENTS.md`, `SOP.md`, `PROJECT/`, `releases.db`, or hosted GitHub Actions workflows). Documented local verification gate in `README.md`: `python3 -B -m unittest discover -s tests`. Baseline observed in task clone: 8 tests passing (`tests/test_save_connections.py`: 5, `tests/test_inventory_workflows.py`: 3).
 - **Task Rating:** `rated 65/40/50/55` (`pri=65 / sev=40 / appeal=50 / effort=55`), assessed 2026-11-30.
-  - *Consequence / Severity (40):* Net-new feature with no existing defect, crash, or data loss; CMS publish-safety and secret-handling mistakes carry moderate risk if unguarded, mitigated by strict draft-only payloads and dual publish gates.
-  - *Priority (65):* Operator explicitly dispatched `#13` via `/start-task` (elevated above raw severity due to explicit operator ordering).
+  - *Consequence / Severity (40):* Net-new feature with no existing defect, crash, or data loss; CMS publish-safety and secret-handling mistakes carry moderate risk if unguarded, mitigated by strict draft-only payloads, human review binding, and dual publish gates.
+  - *Priority (65):* Operator explicitly dispatched `#13` via `/start-task` in the initiating prompt (elevated above raw severity due to explicit operator ordering).
   - *Appeal (50):* Neutral default; no user-supplied appeal score.
   - *Effort / Cheapness (55):* Self-contained Python 3.8+ stdlib scripts, Markdown skill/setup/prompt docs, and deterministic `unittest` coverage; no external dependencies or server infrastructure.
-  - *Recurrence evidence:* Inspected all repository issues (`#1`–`#13`) across the last 14 days (2026-11-16..2026-11-30) vs preceding 14 days (2026-11-02..2026-11-16): 0 defect/incident reports for Raindrop or blog drafting (net-new workflow).
+  - *Recurrence evidence:* Inspected all repository issues (`#1`–`#13`, open and closed, via `gh issue list --repo noelsaw1/marketing-minder-skill --state all`) across 2026-11-16..2026-11-30 vs 2026-11-02..2026-11-16: 0 defect/incident reports for Raindrop or blog drafting (`#13` is a net-new feature request).
 
 ---
 
@@ -18,14 +18,14 @@
 ### Observed gap
 - `origin/main` (`22624d9`) has no Raindrop.io connector, no blog idea backlog, no destination-specific "Why this matters" workflow, and no Shopify/WordPress draft article publisher.
 - Existing store and planning modules on `origin/main`:
-  - `skills/marketing-manager/SKILL.md`: defines `brands/<business-slug>/brand.md` sections (`Brand`, `Ideal customer`, `Offer`, `Voice`, `Channels in use`, `Key dates`, `Site notes`, `Open questions`, `Change log`), provenance marks (`[site: /path]`, `[owner]`, `[guess]`, `[unknown]`), optional `brands/<business-slug>/catalog.md`, `git check-ignore -q brands/` write guard, and module routing under `## Point the user at a module`.
+  - `skills/marketing-manager/SKILL.md`: defines `brands/<business-slug>/brand.md` sections (`Brand`, `Ideal customer`, `Offer`, `Voice`, `Channels in use`, `Key dates`, `Site notes`, `Open questions`, `Change log`), `Site:` identity collision rule before reusing a folder, provenance marks (`[site: /path]`, `[owner]`, `[guess]`, `[unknown]`), optional `brands/<business-slug>/catalog.md`, `git check-ignore -q brands/` write guard, and module routing under `## Point the user at a module`.
   - `skills/event-minder/SKILL.md`: defines per-event files at `brands/<business-slug>/events/<YYYY-MM-DD>-<event-slug>.md` with in-file target dates (filename date is stable ID, not launch date) and legacy `launch-plan.md` fallback only when unrepresented.
   - `recipes/ecommerce.md` and `recipes/insightfulpipe-ahrefs.md`: cover store audits and optional Ahrefs/InsightfulPipe SEO briefs, not blog article creation.
   - `.gitignore` already ignores `/brands/` and `/temp/`.
 - Open PRs checked (`#8`, `#10`, `#12`):
-  - PR `#8` (`cursor/grok-bot-content-45c8`, open/unmerged) establishes the repository's integration convention (`integrations/<name>/`, `scripts/<name>.py`, `tests/test_<name>.py`, `ensure_brands_gitignored`, `0o700`/`0o600` atomic writes under `brands/<slug>/`, and dual publish gate `--approve-publish` + env var `=1` + `--dry-run`). Because PR `#8` is not merged to `main`, GH-13 must remain completely self-contained on `main` while aligning with those exact safety and CLI conventions.
+  - PR `#8` (`cursor/grok-bot-content-45c8`, open/unmerged) uses `integrations/<name>/`, `scripts/<name>.py`, `tests/test_<name>.py`, `0o700`/`0o600` atomic writes under `brands/<slug>/`, and a dual publish gate (`--approve-publish` + env var `=1` + `--dry-run`). Because PR `#8` is not merged to `main`, GH-13 stays completely self-contained on `main` and applies a stricter fail-closed `git check-ignore` guard (never returning early when `.git` is absent).
   - PR `#12` (open) touches `skills/shipping-audit/SKILL.md`, `README.md`, `skills/marketing-manager/SKILL.md`, `CHANGELOG.md`. Our doc edits in those three shared files are single-line additions to minimize merge-conflict surface.
-- Untraced / unknown external state: live Raindrop, Shopify, and WordPress credentials and target store/blog IDs are intentionally absent in this repo; network API contracts are grounded against official Raindrop REST v1, Shopify Admin GraphQL (`articleCreate`), and WordPress REST v2 (`POST /wp-json/wp/v2/posts`) specs cited in `#13` and tested via injected mock HTTP openers.
+- Untraced / unknown external state: live Raindrop, Shopify, and WordPress credentials and target store/blog IDs are intentionally absent in this repo; network API contracts are grounded against official Raindrop REST v1, Shopify Admin GraphQL (`articleCreate` / `ArticleCreateInput` / `AuthorInput`), and WordPress REST v2 (`POST /wp-json/wp/v2/posts`) specs cited in `#13` and tested via injected recording HTTP openers.
 
 ---
 
@@ -33,10 +33,10 @@
 
 - **Outcome sought:** Enable an operator and agent to turn saved Raindrop.io bookmarks (plus notes and highlights) into brand- and event-grounded blog drafts with a human-picked, human-reviewed, destination-specific "Why this matters" note, and push unpublished drafts only to Shopify (Phase 1) or WordPress (Phase 2) without leaking secrets or auto-publishing.
 - **Smallest viable bet (what WILL be built):**
-  1. `integrations/raindrop/` docs (`SKILL.md`, `README.md`, `why-this-matters-prompt.md`) codifying the human-in-the-loop workflow, Raindrop REST auth + optional MCP note, per-business local/env configuration, and guardrails.
-  2. `scripts/raindrop_ideas.py` (Python 3.8+ stdlib): Raindrop pull (collection/tag + highlights + dedupe), brand/event/catalog clustering context reader, human pick per `(idea, destination)`, per-destination "Why this matters" validator & writer (with weak-fit skip and human-review gate), draft composer/validator, and `publish` dispatcher.
-  3. `publishers/__init__.py`, `publishers/shopify.py` (Phase 1 `articleCreate` with `isPublished: false`), and `publishers/wordpress.py` (Phase 2 `POST /wp-json/wp/v2/posts` with `status: "draft"`), sharing one minimal dual publish gate (`--approve-publish` + `BLOG_DRAFT_ALLOW_PUBLISH=1`) and `--dry-run`.
-  4. `tests/test_raindrop_blog_drafts.py`: deterministic `unittest` suite covering validation, gitignore guard, dedupe, human gates, weak-fit skip, per-destination isolation, publish gate refusals, and draft-only CMS payloads.
+  1. `integrations/raindrop/` docs (`SKILL.md`, `README.md`, `why-this-matters-prompt.md`) codifying the human-in-the-loop workflow (including explicit human review checklists for factual grounding, brand-claim marks, and waiting for `approve-why` before outlining), Raindrop REST auth + optional MCP note, per-business local/env configuration, and guardrails.
+  2. `scripts/raindrop_ideas.py` (Python 3.8+ stdlib): the single operator-facing CLI for Raindrop pull (collection/tag + paginated highlights + dedupe), brand/event/catalog clustering context reader, human pick binding concrete non-secret destination identity, per-destination "Why this matters" validator & writer (with weak-fit skip and hash-bound human-review gate), draft composer/validator + `approve-draft`, and the sole operator-facing `publish` command.
+  3. `publishers/__init__.py`, `publishers/shopify.py` (Phase 1 `articleCreate` with `author: {"name": ...}`, `isPublished: false`, no `publishDate`), and `publishers/wordpress.py` (Phase 2 `POST /wp-json/wp/v2/posts` with `status: "draft"`, HTTPS-only, integer-only optional term IDs), sharing one minimal dual publish gate (`--approve-publish` + `BLOG_DRAFT_ALLOW_PUBLISH=1`), `--dry-run`, and secret redaction. Kept as library modules invoked by `scripts/raindrop_ideas.py publish` (no standalone unreviewed raw-JSON upload CLI that could bypass human pick/review).
+  4. `tests/test_raindrop_blog_drafts.py`: deterministic `unittest` suite covering validation, fail-closed gitignore guard, paginated pulls & fresh-process dedupe, human gates & hash-bound invalidation, destination-identity verification, weak-fit skip, per-destination isolation, publish gate refusals across both providers, secret redaction, and draft-only CMS wire payloads/responses.
   5. Minimal navigation updates in `README.md`, `skills/marketing-manager/SKILL.md`, and `CHANGELOG.md`.
 - **Explicit non-goals (Out of Scope for v1):**
   - Auto-publishing, scheduling (`publishDate`), or changing any CMS draft to published.
@@ -44,89 +44,121 @@
   - Fan-out pushing or reusing one write-up/draft across multiple brands or CMS targets at once.
   - Multi-language variants, full OAuth2 web callback server, or modifying Raindrop bookmarks/tags via write APIs.
   - Replacing or modifying PR `#8`'s social content queue.
+  - Standalone unreviewed CMS upload CLIs outside `scripts/raindrop_ideas.py publish`.
   - Adding third-party Python dependencies (`requests`, `pydantic`, `pytest`) or new CI/test frameworks.
 - **Alternatives rejected:**
-  - *Hosted MCP-only / prompt-only workflow without scripts:* Rejected because `#13` explicitly requires repo-owned scripts (`scripts/raindrop_ideas.py`, `publishers/shopify.py`, `publishers/wordpress.py`) so dedupe, gitignore safety, weak-fit/review gates, and draft-only publish gates are deterministically enforced rather than prompt-only conventions.
+  - *Hosted MCP-only / prompt-only workflow without scripts:* Rejected because `#13` explicitly requires repo-owned scripts (`scripts/raindrop_ideas.py`, `publishers/shopify.py`, `publishers/wordpress.py`) so dedupe, gitignore safety, weak-fit/review gates, destination binding, and draft-only publish gates are deterministically enforced rather than prompt-only conventions.
   - *Tagging processed items back in Raindrop for dedupe:* Rejected for v1 because local gitignored state under `brands/<business-slug>/blog/` requires only read-only Raindrop access (`GET`) and avoids mutating the user's Raindrop account.
+  - *Standalone raw-JSON CLI on `publishers/shopify.py` and `publishers/wordpress.py`:* Rejected because it would allow pushing unpicked or unreviewed drafts directly to a CMS, bypassing human pick, weak-fit skip, and review gates.
   - *Extending `scripts/content_queue.py`:* Rejected because `scripts/content_queue.py` is unmerged (PR `#8`) and `#13` explicitly keeps long-form blog drafts separate from social drafts while aligning publish-gate conventions.
-- **Rollback / containment:** All changes are additive new files (`integrations/raindrop/`, `scripts/raindrop_ideas.py`, `publishers/`, `tests/test_raindrop_blog_drafts.py`, `docs/GH-13-*`) plus 3 one-line doc entries. Reverting the PR cleanly removes the entire workflow with zero impact on existing skills or tests. All business state is isolated under gitignored `brands/<business-slug>/blog/`.
+- **Rollback / containment:**
+  - Code rollback: all changes are additive new files (`integrations/raindrop/`, `scripts/raindrop_ideas.py`, `publishers/`, `tests/test_raindrop_blog_drafts.py`, `docs/GH-13-*`) plus 3 single-line doc entries; reverting the PR cleanly removes the entire workflow with zero impact on existing skills or tests.
+  - Retained side effects: reverting tracked code does NOT delete private local files already written under gitignored `brands/<business-slug>/blog/` (the operator may remove or archive them locally) and does NOT delete external CMS drafts already created in Shopify or WordPress (the operator deletes unwanted unpublished drafts manually in Shopify Admin or WP Admin).
 
 ---
 
 ## 3. Design Details & Contracts
 
-### 3.1 Private Storage Layout (gitignored `brands/<business-slug>/blog/`)
-Every write command calls `ensure_brands_gitignored(root)` (`git -C <root> check-ignore -q -- brands/`, failing closed if non-zero — including when not a git repo with an explicit `--require-gitignore` or checking `.git` exactly as PR `#8`; wait: to guarantee the red control works even in temp git repos without `.gitignore`, when `.git` exists and `git check-ignore -q -- brands/` exits non-zero, refuse immediately; if `.git` does not exist at `root`, also refuse unless explicitly overridden, or check `git check-ignore` on `root` so an unignored repo can never be written to!).
-Let's make the gitignore guard crystal clear and fail-closed:
-- Run `git -C <root> check-ignore -q -- brands/`.
-- If `returncode != 0` (whether `brands/` is unignored OR `root` is not a git repo without an explicit `--allow-non-git`? Wait: in unit tests we can initialize a temporary git repo with and without `brands/` in `.gitignore`!). Making `ensure_brands_gitignored(root)` always require `git -C <root> check-ignore -q -- brands/` to return `0` guarantees strict fail-closed compliance with AC #2 ("write a backlog under `brands/<business-slug>/` only when `brands/` is gitignored")!
+### 3.1 Fail-Closed Private Storage & Brand Identity Guard (`brands/<business-slug>/blog/`)
+- **Single fail-closed private-write rule:** `ensure_brands_gitignored(root)` ALWAYS runs `git -C <root> check-ignore -q -- brands/` and raises `ValueError` on ANY non-zero exit — including when `root` is not a git repository OR when `brands/` is not ignored in `.gitignore`. No non-git bypass or override flag exists.
+- **Slug & path containment:** `require_slug(slug)` enforces `[a-z0-9]+(?:-[a-z0-9]+)*` directly under `<root>/brands/<slug>/blog`. All writes use `0o700` directories, `0o600` files, `assert_inside`, and atomic temp+fsync+replace.
+- **Brand `Site:` collision check:** When `brand.md` exists and declares `Site: <url>`, `context` and `pick` surface its normalized host; if a Shopify `shop_domain` or WordPress `site_url` is explicitly checked against a different brand folder's `Site:` via `--expected-site`, or if `backlog.json` already records a `brand_site` that disagrees with `brand.md`'s `Site:`, refuse rather than silently mixing distinct businesses in one folder (honoring `skills/marketing-manager/SKILL.md:12`).
 
-Private files under `brands/<business-slug>/blog/` (dir `0o700`, files `0o600`, atomic temp+fsync+replace):
+Private files under `brands/<business-slug>/blog/`:
 - `backlog.json` — canonical state:
   - `schema_version`: `1`
   - `business`: `<business-slug>`
-  - `processed_raindrop_ids`: sorted list of string Raindrop IDs (plus `processed_urls` fallback set for items without numeric `_id`) so skipped/archived/deleted backlog items are never recreated on rerun.
+  - `brand_site`: normalized `Site:` value from `brand.md` when present
+  - `processed_raindrop_ids`: sorted list of string Raindrop IDs
+  - `processed_urls`: sorted list of normalized canonical URLs (lowercase scheme/host, stripped `#fragment`, stripped trailing `/` except root)
   - `ideas`: list of bookmark records:
-    - `id`: deterministic ID (e.g. `rd-<raindrop_id>` or `rd-url-<sha1[:10]>`)
-    - `raindrop_id`: string
-    - `title`, `url`, `excerpt`, `note`, `tags` (list), `collection_id`, `created`, `highlights` (list of `{text, note, created}`)
-    - `cluster`: optional `{theme, angle, matched_events, basis}` written from clustering step
-    - `destinations`: dict keyed by `<destination_key>` (e.g. `shopify:<site-slug>` or `wordpress:<site-slug>`), holding strictly per-destination state:
-      - `destination_key`, `cms` (`"shopify"` | `"wordpress"`), `site_label`, `picked_by_human: true`, `picked_at`
+    - `id`: deterministic ID (`rd-<raindrop_id>` when numeric/string `_id` present, else `rd-url-<sha1(canonical_url)[:12]>`)
+    - `raindrop_id`: string (empty if URL-only offline item)
+    - `canonical_url`: normalized URL
+    - `title`, `url`, `excerpt`, `note`, `tags` (list of strings), `collection_id`, `created`, `highlights` (list of `{text, note, created}`)
+    - `cluster`: optional `{theme, angle, matched_events, basis}`
+    - `destinations`: dict keyed by `<destination_key>` (`<cms>:<site-slug>`), holding strictly per-destination state:
+      - `destination_key`, `cms` (`"shopify"` | `"wordpress"`), `site_slug`, `site_label`
+      - `target`: persisted normalized non-secret destination identity bound at `pick`:
+        - Shopify: `{"cms": "shopify", "shop_domain": "<normalized host>", "blog_id": "gid://shopify/Blog/<digits>"}`
+        - WordPress: `{"cms": "wordpress", "site_url": "<normalized https URL>"}`
+      - `picked_by_human: true`, `picked_at`
       - `fit`: `"pending"` | `"strong"` | `"weak"`
       - `weak_fit_reason`: string
-      - `why_this_matters`: `{paragraphs: [...], text: "...", placement: "intro"|"editors_note", short_summary: "...", source_url: "...", basis_marks: [...], updated_at: "..."}` or `null`
-      - `why_reviewed`: bool (default `false`; must be set `true` via explicit `approve-why` before `save-draft` or `publish`)
+      - `why_this_matters`: `{paragraphs: [...], text: "...", placement: "intro"|"editors_note", short_summary: "...", source_url: "...", basis_marks: [...], content_hash: "<sha256>", updated_at: "..."}` or `null`
+      - `why_reviewed`: bool (default `false`)
+      - `why_approved_hash`: string (SHA-256 of the exact `why_this_matters` record reviewed by the human)
       - `why_reviewed_at`: string
-      - `draft`: `{path: "drafts/<file>.json", markdown_path: "drafts/<file>.md", title: "...", author: "...", tags: [...], summary: "...", draft_reviewed: bool, updated_at: "..."}` or `null`
-      - `cms_draft`: `{cms: "shopify"|"wordpress", remote_id: "...", remote_url: "...", status: "draft", pushed_at: "..."}` or `null`
-      - `status`: `"picked"` | `"skipped_weak_fit"` | `"why_drafted"` | `"why_approved"` | `"draft_ready"` | `"draft_pushed"`
+      - `draft`: `{path: "drafts/<file>.json", markdown_path: "drafts/<file>.md", title: "...", author: "...", tags: [...], summary: "...", why_hash: "<sha256>", content_hash: "<sha256>", target: {...}, draft_reviewed: bool, draft_approved_hash: "<sha256>", draft_reviewed_at: "...", updated_at: "..."}` or `null`
+      - `cms_draft`: `{cms: "shopify"|"wordpress", remote_id: "...", remote_url: "...", status: "draft", target: {...}, pushed_at: "..."}` or `null`
+      - `status`: `"picked"` | `"skipped_weak_fit"` | `"why_drafted"` | `"why_approved"` | `"draft_ready"` | `"draft_approved"` | `"draft_pushed"`
 - `backlog.md` — human-readable summary view generated from `backlog.json`.
 - `drafts/<idea_id>--<safe_dest_key>.json` and `.md` — local outline/brief + article draft (embedding the approved "Why this matters" note as intro or editor's-note block).
-- Optional `config.json` (gitignored, non-secret per-business defaults: default `collection_id`, `tag`, `destinations` mapping with `shopify_shop_domain`, `shopify_blog_id`, `shopify_author`, `wordpress_site_url`; **rejects** any secret keys like `raindrop_token`, `shopify_access_token`, `wordpress_app_password`, `password`, `token`, `secret` if accidentally placed there!).
+- Optional `config.json` (gitignored, non-secret per-business defaults: default `collection_id`, `tag`, `destinations` mapping with `shopify_shop_domain`, `shopify_blog_id`, `shopify_author`, `wordpress_site_url`; **rejects** any secret keys matching `token`, `password`, `secret`, `api_key`, `access_key`, `authorization`, `cookie` anywhere in the JSON tree!).
 
-### 3.2 `scripts/raindrop_ideas.py` Subcommands
-1. `pull`: Pull bookmarks + highlights from Raindrop REST API v1 (`GET /rest/v1/raindrops/{collectionId}` with `perpage=50`, `page=0..N`, optional `search=#<tag>`, and `GET /rest/v1/highlights` or `/rest/v1/highlights/{collectionId}` merged by `raindropRef`), or from `--input <file.json>` for offline/MCP export ingestion. Uses `RAINDROP_TOKEN` env var (`Authorization: Bearer <token>`). Stops cleanly on HTTP 429 (surfacing `RateLimit-Reset` if present) or 401/403 without leaking token. Deduplicates against `processed_raindrop_ids` and existing items.
-2. `context`: Reads `brands/<business-slug>/brand.md`, optional `brands/<business-slug>/catalog.md`, and `brands/<business-slug>/events/*.md` (in-file target date, never filename date; legacy `launch-plan.md` fallback only if no event file represents it; flags conflicting/unknown dates). Outputs clean JSON clustering input + unpicked ideas without fabricating brand facts.
-3. `cluster`: Saves cluster metadata (`theme`, `angle`, `matched_events`, `basis`) onto existing ideas in `backlog.json` (validating that `matched_events` exist in loaded event IDs when provided and `basis` uses valid provenance marks).
-4. `pick`: Records human pick of `--idea <id> --cms shopify|wordpress --destination <site-slug>` (creating `destinations["<cms>:<site-slug>"]`).
-5. `why`: Stores the destination-specific "Why this matters" write-up on a picked destination (`--idea`, `--destination-key`, `--fit strong|weak`, `--file <json-or-md>` / `--reason`, `--placement intro|editors_note`, `--short-summary`).
-   - Refuses if `(idea, destination)` has not been picked.
-   - If `--fit weak`: sets `fit="weak"`, `status="skipped_weak_fit"`, requires `--reason`, clears any draft eligibility for that destination.
+### 3.2 `scripts/raindrop_ideas.py` Subcommands (Sole Operator CLI)
+1. `pull`: Pull bookmarks + highlights from Raindrop REST API v1 or `--input <file.json>` (offline/MCP export):
+   - Raindrop auth: reads `RAINDROP_TOKEN` env var (`Authorization: Bearer <token>`). Never echoes token in output or errors.
+   - Bookmarks: paginates `GET https://api.raindrop.io/rest/v1/raindrops/{collectionId}?perpage=50&page=0..N` (default `collectionId=0`; optional `--tag <tag>` passes `search=#<tag>`) until an empty page or `< 50` items.
+   - Highlights: paginates `GET https://api.raindrop.io/rest/v1/highlights` (when `collectionId == 0`) or `/highlights/{collectionId}` with `perpage=50&page=0..N` until an empty page or `< 50` items, merging highlights by `str(raindropRef)` onto fetched bookmarks (deduplicating highlight entries by text+note).
+   - Rate limit / errors: stops immediately on HTTP 429 (reading `X-RateLimit-Reset`, fallback `RateLimit-Reset` or `Retry-After`) or 401/403, redacting `RAINDROP_TOKEN`, and exits non-zero without hammering.
+   - Dedupe: checks BOTH `processed_raindrop_ids` (when `_id` present) AND `processed_urls` (normalized `canonical_url`), plus existing `ideas` in `backlog.json`, before adding a new idea. Records each newly ingested item's `raindrop_id` (if present) and `canonical_url` in `processed_raindrop_ids` / `processed_urls` so even if an idea row is later removed or skipped, subsequent fresh-process `pull` invocations never recreate it. Separate provider IDs sharing no URL collision stay distinct; URL-only items dedupe cleanly via `processed_urls`.
+2. `context`: Reads `brands/<business-slug>/brand.md` (preserving `[site: ...]`, `[owner]`, `[guess]`, `[unknown]` marks verbatim), optional `brands/<business-slug>/catalog.md`, and `brands/<business-slug>/events/*.md` (selecting in-file target dates, never filename date; resolving legacy `launch-plan.md` only when no event file represents it; flagging conflicting/unknown dates; partitioning `active_events` where target date >= `--as-of` date [default today] vs `past_events`). Outputs structured JSON clustering context without inventing brand facts.
+3. `cluster`: Saves cluster metadata (`theme`, `angle`, `matched_events`, `basis`) onto existing ideas in `backlog.json`. Validates `basis` uses allowed provenance marks (`[site...]`, `[owner]`, `[guess]`, `[unknown]`) and that any `matched_events` refer to active (non-expired, non-conflicting) event IDs from the business's events folder.
+4. `pick`: Records human pick of `--idea <id> --cms shopify|wordpress --destination <site-slug>` AND binds the concrete normalized non-secret target identity at pick time:
+   - Shopify: `--shop-domain` + `--blog-id` (or resolved from gitignored `config.json` / non-secret env vars `SHOPIFY_SHOP_DOMAIN`, `SHOPIFY_BLOG_ID` — refuses if missing or invalid `gid://shopify/Blog/<digits>`).
+   - WordPress: `--site-url` (or resolved from gitignored `config.json` / `WORDPRESS_SITE_URL` — refuses if missing or non-`https://`).
+   - Persists `target` on `destinations["<cms>:<site-slug>"]`. Re-picking the same key with a DIFFERENT `target` resets `why_reviewed`, `draft`, and `status` back to `"picked"` so a changed destination can never inherit prior approvals.
+5. `why`: Stores the destination-specific "Why this matters" write-up on a picked destination (`--idea`, `--destination-key`, `--fit strong|weak`, `--file <json-or-md>` or `--text`, `--reason`, `--placement intro|editors_note`, `--short-summary`).
+   - Refuses if `(idea, destination)` was not picked.
+   - If `--fit weak`: requires `--reason`, sets `fit="weak"`, `status="skipped_weak_fit"`, clears `why_reviewed`/`why_approved_hash`, invalidates any existing draft review (`draft_reviewed=False`, `draft_approved_hash=""`), blocking `approve-why`, `save-draft`, `approve-draft`, and `publish` for that destination only.
    - If `--fit strong`: validates:
      - 2–3 non-empty paragraphs (`2 <= len(paragraphs) <= 3`).
-     - Cites and links the bookmark's original source URL (must contain the source URL).
-     - Short-excerpt guardrail: rejects any quoted span (`"..."`, `“...”`, or markdown blockquote `> ...`) exceeding 300 characters, and rejects pasting the full source excerpt/body verbatim when the source excerpt is long (>200 chars).
-     - Preserves provenance marks and does not carry secret patterns.
-     - Resets `why_reviewed=False` whenever text is updated so edited notes always require fresh human review.
-6. `approve-why`: Records human review approval (`--idea`, `--destination-key`) after reviewing the stored "Why this matters" note. Refuses on `weak` fit or missing note.
-7. `save-draft`: Saves local outline/brief + draft article (`--idea`, `--destination-key`, `--draft <json>`).
-   - Refuses if destination not picked, `fit != "strong"`, `why_this_matters` missing, or `why_reviewed` is `False`.
-   - Embeds the approved "Why this matters" note into the rendered draft HTML/Markdown according to `placement` (`intro` prepends it at top; `editors_note` wraps it in a labeled `Editor's Note` section) unless already present verbatim, and carries optional `short_summary`.
-   - Sets `draft_reviewed` (`False` by default; explicit `approve-draft` subcommand or `--approve-draft` step marks human review before CMS push).
-8. `validate`: Validates one destination entry (or all picked entries), returning structured JSON `{ok, errors, warnings}` and exit code `0` or `1`.
-9. `publish`: Validates the destination entry, verifies `why_reviewed=True` and `draft_reviewed=True`, resolves non-secret target config from CLI/env/gitignored `config.json` and secrets strictly from env vars, and delegates directly to `publishers.shopify.create_shopify_draft(...)` or `publishers.wordpress.create_wordpress_draft(...)`.
+     - Exact source citation: extracts URLs from markdown links `[...](url)` and bare `https?://...` tokens (stripping trailing sentence punctuation) and requires an exact canonical match to the bookmark's source URL (rejects lookalike prefixes such as `https://example.invalid/story-other` when source is `https://example.invalid/story`).
+     - Short-excerpt guardrail: rejects any quoted span (`"..."`, `“...”`, or markdown blockquote `> ...`) longer than 300 characters, and rejects pasting the bookmark's full source excerpt verbatim when the source excerpt exceeds 200 characters.
+     - Computes `content_hash = sha256(canonical_json({paragraphs, placement, short_summary, source_url}))`.
+     - Resets `why_reviewed=False`, `why_approved_hash=""`, AND invalidates any downstream draft approval (`draft.draft_reviewed=False`, `draft.draft_approved_hash=""`) so editing note text, placement, or `short_summary` ALWAYS requires re-approving the note AND re-saving/re-approving the draft before publish!
+6. `approve-why`: Records human review approval (`why_reviewed=True`, `why_approved_hash=why_this_matters["content_hash"]`, `status="why_approved"`). Refuses on `weak` fit or missing note. Workflow docs require completing `approve-why` before writing the outline or draft.
+7. `save-draft`: Saves local outline/brief + article draft (`--idea`, `--destination-key`, `--draft <json>`).
+   - Refuses if destination not picked, `fit != "strong"`, `why_this_matters` missing, or `why_reviewed` is not `True` or `why_approved_hash != why_this_matters["content_hash"]`.
+   - Composes the rendered article HTML/Markdown embedding the approved "Why this matters" note as `intro` (top section) or `editors_note` (labeled `Editor's Note` section), and carries `short_summary` (from the note or explicit draft override matching the approved note).
+   - Validates CMS-specific draft fields up front: Shopify requires non-empty `author` string and optional string `tags`; WordPress rejects non-integer string `tags` (omits `tags` unless positive integer term IDs are supplied).
+   - Computes `draft_hash` over canonical JSON of `{title, body_html, body_markdown, author, summary, tags, placement, why_hash, target}` and writes `drafts/<idea_id>--<safe_dest_key>.json` + `.md`, setting `draft_reviewed=False`, `draft_approved_hash=""`, `status="draft_ready"`.
+8. `approve-draft`: Records human review approval of the current rendered draft (`--idea`, `--destination-key`).
+   - Re-reads the on-disk draft JSON, verifies `why_reviewed=True`, `why_approved_hash == why_this_matters["content_hash"]`, `draft["why_hash"] == why_approved_hash`, and recomputed `draft_hash == draft["content_hash"]`.
+   - Sets `draft["draft_reviewed"]=True`, `draft["draft_approved_hash"]=draft_hash`, `status="draft_approved"`.
+9. `validate`: Runs all structural, provenance, approval-hash, target-identity, and CMS payload checks on one destination (or all picked entries), returning `{ok, errors, warnings}` and exit code `0`/`1`.
+10. `publish`: The **sole operator-facing CMS write command** (`--business`, `--idea`, `--destination-key`, `--dry-run`, `--approve-publish`, optional `--shop-domain`/`--blog-id`/`--site-url`/`--api-version`).
+    - Verifies `ensure_brands_gitignored(root)`, `picked_by_human`, `fit == "strong"`, `why_reviewed == True`, `why_approved_hash == current_why_hash`, `draft_reviewed == True`, `draft["why_hash"] == current_why_hash`, on-disk draft recomputed `content_hash == draft["draft_approved_hash"]`.
+    - Verifies the resolved non-secret target (`shop_domain` + `blog_id` for Shopify, `site_url` for WordPress) matches the persisted `destination["target"]` byte-for-byte; any mismatch refuses with ZERO HTTP requests!
+    - Reads credentials ONLY from env vars (`SHOPIFY_ACCESS_TOKEN`; `WORDPRESS_USERNAME` + `WORDPRESS_APP_PASSWORD`) and delegates to `publishers.shopify.create_shopify_draft(...)` or `publishers.wordpress.create_wordpress_draft(...)`.
+    - Records `cms_draft` and `status="draft_pushed"` ONLY after a verified draft-only response (not on `--dry-run` and never on errors or non-draft CMS responses).
 
-### 3.3 `publishers/` (Canonical CMS Writers & Shared Gate)
+### 3.3 `publishers/` (Internal CMS Writers & Shared Publish Gate)
+Both `publishers/shopify.py` and `publishers/wordpress.py` are library modules invoked by `scripts/raindrop_ideas.py publish` (no standalone raw-JSON write CLI that bypasses backlog/review state). Both enforce the shared network gate at the writer boundary:
 - `publishers/__init__.py`:
   - `PUBLISH_ALLOW_ENV = "BLOG_DRAFT_ALLOW_PUBLISH"`
-  - `require_publish_gate(approve_publish: bool, allow_publish_value: str, dry_run: bool)` — returns `"dry_run"` if `dry_run` is True (making zero network calls); otherwise requires BOTH `approve_publish is True` AND `allow_publish_value == "1"`, else raises `PublishGateRefused` (subclass of `ValueError`).
-  - `redact_secrets(text, secrets)` helper so error messages never expose tokens/passwords.
+  - `PublishGateRefused(ValueError)`
+  - `require_publish_gate(approve_publish: bool, allow_publish_value: str, dry_run: bool)` — returns `"dry_run"` when `dry_run=True` (zero HTTP calls); otherwise requires BOTH `approve_publish is True` AND `allow_publish_value == "1"`, else raises `PublishGateRefused`.
+  - `redact_secrets(text, secrets)` — strips raw tokens, passwords, and synthesized `Basic <b64>` header values from all error strings.
 - `publishers/shopify.py` (Phase 1):
   - `build_article_create_payload(blog_id, title, author, body, summary="", tags=None, is_published=False, publish_date=None)`:
-    - Validates `blog_id` matches `gid://shopify/Blog/<digits>` (rejects malformed IDs).
-    - Validates non-empty `title`, `author`, `body`.
-    - Hardcodes `isPublished: False`; explicitly raises `ValueError` if `is_published` is truthy or `publish_date` is provided.
-    - Builds exact Shopify Admin GraphQL `articleCreate($article: ArticleCreateInput!)` query + variables, mapping optional `summary` to `article.summary`.
-  - `create_shopify_draft(...)`: validates payload, applies `require_publish_gate`, sends HTTPS POST to `https://{shop_domain}/admin/api/{api_version}/graphql.json` with `X-Shopify-Access-Token` (only when gate passes and not `dry_run`), validates HTTP response and `data.articleCreate.userErrors`, returns `{dry_run, published: False, status: "draft", ...}`.
-  - Standalone CLI (`python3 publishers/shopify.py ...`) supporting `--draft-json`, `--shop-domain`, `--blog-id`, `--api-version`, `--dry-run`, `--approve-publish`.
+    - Validates `blog_id` matches `^gid://shopify/Blog/\d+$`.
+    - Validates non-empty `title`, `author` (non-empty string), `body`.
+    - Serializes wire author explicitly as `"author": {"name": author.strip()}` per Shopify `AuthorInput`.
+    - Hardcodes `"isPublished": False`; raises `ValueError` if `is_published` is truthy or `publish_date` is provided.
+    - Maps non-empty `summary` -> `"summary"`, optional list of non-empty strings -> `"tags"`.
+    - GraphQL mutation requests `articleCreate(article: $article) { article { id title handle isPublished } userErrors { code field message } }`.
+  - `create_shopify_draft(...)`: validates `shop_domain` (HTTPS host, no path/scheme injection), builds payload, enforces `require_publish_gate`, sends HTTPS POST to `https://{shop_domain}/admin/api/{api_version}/graphql.json` with `X-Shopify-Access-Token` header.
+  - Response verification: refuses (raises error, records NO draft success) on HTTP error, top-level GraphQL `errors`, non-empty `userErrors`, missing `article`/`article.id`, or `article.isPublished is not False`. Redacts `access_token` on all error paths.
 - `publishers/wordpress.py` (Phase 2):
   - `build_post_draft_payload(title, content, excerpt="", status="draft", tags=None)`:
     - Validates non-empty `title`, `content`.
-    - Hardcodes `status: "draft"`; explicitly raises `ValueError` if `status != "draft"`.
-    - Maps optional `excerpt` to WordPress `excerpt` field.
-  - `create_wordpress_draft(...)`: validates payload + requires `https://` `site_url`, applies `require_publish_gate`, sends HTTPS POST to `{site_url}/wp-json/wp/v2/posts` with HTTP Basic Auth (`base64(username:app_password)`), parses JSON response, verifies returned status or records created draft ID/link, returns `{dry_run, published: False, status: "draft", ...}`.
-  - Standalone CLI (`python3 publishers/wordpress.py ...`) supporting `--draft-json`, `--site-url`, `--dry-run`, `--approve-publish`.
+    - Hardcodes `"status": "draft"`; raises `ValueError` if `status != "draft"`.
+    - Maps non-empty `excerpt` -> `"excerpt"`.
+    - Omits `tags` by default; if provided, accepts ONLY a list of positive integers (WP term IDs) and raises `ValueError` on strings/booleans.
+  - `create_wordpress_draft(...)`: validates `site_url` starts with `https://` with valid host (rejects `http://`), builds payload, enforces `require_publish_gate`, sends HTTPS POST to `{site_url}/wp-json/wp/v2/posts` with `Authorization: Basic <base64(username:app_password)>`.
+  - Response verification: refuses (raises error, records NO draft success) on HTTP error, invalid JSON, missing `id`, or `response.get("status") != "draft"`. Redacts password AND the synthesized `Basic <b64>` header value on all error paths.
 
 ---
 
@@ -134,47 +166,48 @@ Private files under `brands/<business-slug>/blog/` (dir `0o700`, files `0o600`, 
 
 | # | Issue #13 Acceptance Criterion | Implementation Surface | Falsifiable Check & Red Control |
 |---|---|---|---|
-| 1 | No Raindrop/Shopify/WP secrets, store URLs, or blog GIDs in tracked docs/code | All tracked files + `config.json` secret-key rejection + error redaction | Static grep/test scans tracked files for real token/GID patterns; unit test confirms `config.json` containing secret keys is rejected (red control) and error output redacts tokens. |
-| 2 | `scripts/raindrop_ideas.py` pulls collection or tag + notes/highlights; writes under `brands/<slug>/` only when `brands/` is gitignored | `scripts/raindrop_ideas.py` (`pull`, `ensure_brands_gitignored`, `require_slug`) | Unit test with temp git repo WITHOUT `brands/` in `.gitignore` MUST refuse and write 0 files (red control); temp git repo WITH `brands/` in `.gitignore` pulls collection + tag + highlights and writes `backlog.json`/`backlog.md`. |
-| 3 | Processed bookmarks deduped on rerun | `processed_raindrop_ids` + existing-item dedupe in `pull` | Unit test runs `pull` twice with overlapping bookmarks (including one previously skipped) and asserts idea count does not increase and no duplicate IDs appear. |
-| 4 | Clustering uses `brand.md` and Event Minder files; no invented brand facts | `context` + `cluster` commands + `integrations/raindrop/SKILL.md` | Unit test verifies `context` loads `brand.md` sections/marks + in-file event target date (NOT filename date) + rejects unknown/conflicting event dates as unscheduled; `cluster` rejects unknown event IDs. |
-| 5 | Human must pick idea AND destination site before "Why this matters" or draft | `pick`, `why`, `save-draft` state checks | Unit test calling `why` or `save-draft` on an unpicked idea/destination MUST fail (red control); succeeds only after `pick`. |
-| 6 | 2–3 paragraph "Why this matters" note covering source/timeliness, brand/catalog/event relevance, reader angle | `why` validator + `integrations/raindrop/why-this-matters-prompt.md` + `SKILL.md` | Unit test rejects 1-paragraph and 4-paragraph notes (red controls); accepts 2- or 3-paragraph grounded notes. |
-| 7 | Same bookmark supports distinct write-ups per destination; never reused across brands/CMS targets | `destinations[destination_key]` map + per-destination draft paths | Unit test picks the same bookmark for `shopify:store-a` and `wordpress:blog-b`, stores distinct notes, and verifies neither overwrites or leaks into the other. |
-| 8 | Full note stored on backlog entry and used as draft intro/editor's-note; optional short summary -> Shopify `summary` & WP `excerpt` | `backlog.json`, `save-draft`, `publishers/shopify.py`, `publishers/wordpress.py` | Unit test checks both `intro` and `editors_note` placements appear in draft content, and `short_summary` maps to Shopify `article.summary` and WP `excerpt` (and is omitted when empty). |
-| 9 | Note cites/links source, quotes only short excerpts, no invented facts | `why` validator + prompt/skill guardrails | Unit test rejects note missing source URL and rejects note with >300-char quoted block or verbatim full-excerpt copy (red controls). |
-| 10 | Weak relevance flagged and idea skipped for that destination | `why --fit weak` -> `skipped_weak_fit` | Unit test flags weak fit on destination A -> `approve-why`, `save-draft`, and `publish` MUST refuse destination A (red control), while destination B for the same bookmark still proceeds. |
-| 11 | Human reviews write-up before outline/draft and before CMS push | `why_reviewed` (`approve-why`) + `draft_reviewed` (`approve-draft`) gates | Unit test verifies `save-draft` refuses when `why_reviewed=False`, editing `why` resets `why_reviewed=False`, and `publish` refuses when `draft_reviewed=False` (red controls). |
-| 12 | Phase 1 creates Shopify article with `isPublished: false`, never publishes | `publishers/shopify.py` | Unit test inspects GraphQL variables (`isPublished is False`), rejects `is_published=True` and `publish_date=...` (red controls). |
-| 13 | Phase 2 creates WordPress post with `status: draft`, never publishes | `publishers/wordpress.py` | Unit test inspects POST JSON (`status == "draft"`), rejects non-draft status and non-HTTPS site URL (red controls). |
-| 14 | Any CMS write requires `--approve-publish` AND `BLOG_DRAFT_ALLOW_PUBLISH=1`; without both, dry run or refusal | `publishers/__init__.py` + both publishers + `scripts/raindrop_ideas.py publish` | Unit tests verify (a) neither flag nor env -> refusal + 0 HTTP calls, (b) flag only -> refusal + 0 HTTP calls, (c) env only -> refusal + 0 HTTP calls, (d) `--dry-run` -> payload returned + 0 HTTP calls, (e) both set -> mock HTTP opener called once. |
-| 15 | Tests cover validation, publish gate, and draft-only payloads (like `tests/test_content_queue.py`) | `tests/test_raindrop_blog_drafts.py` | `python3 -B -m unittest discover -s tests` runs existing 8 tests plus all new tests and passes cleanly with zero network access. |
+| 1 | No Raindrop/Shopify/WP secrets, store URLs, or blog GIDs in tracked docs/code | Scoped tracked-file hygiene + `config.json` secret-key rejection + error/dry-run redaction | Unit test scans tracked GH-13 files for real token/GID patterns, confirms `config.json` containing secret keys is rejected (red control), and asserts sentinel Raindrop token, Shopify token, WP password, and synthesized `Basic <b64>` header are absent from dry-run and HTTP/API error output across both writers. |
+| 2 | `scripts/raindrop_ideas.py` pulls collection or tag + notes/highlights; writes under `brands/<slug>/` only when `brands/` is gitignored | `ensure_brands_gitignored` (fail-closed) + `pull` (paginated bookmarks + paginated highlights) | Unit test with non-git root AND temp git repo WITHOUT `brands/` in `.gitignore` MUST refuse and write 0 files (red controls); temp git repo WITH `brands/` in `.gitignore` pulls paginated bookmarks + 2-page highlights (`raindropRef` on page 2) + tag filter + handles 429 with `X-RateLimit-Reset` without exposing token. |
+| 3 | Processed bookmarks deduped on rerun | `processed_raindrop_ids` + `processed_urls` persisted in `backlog.json` | Unit test imports both ID-backed and URL-only bookmarks, deletes their rows from `ideas` while preserving processed state, and reruns `pull` in a fresh CLI subprocess — asserts neither bookmark reappears. |
+| 4 | Clustering uses `brand.md` and Event Minder files; no invented brand facts | `context` + `cluster` + `integrations/raindrop/SKILL.md` human checklist | Unit test with dated fixture (1 active rescheduled event, 1 duplicate legacy `launch-plan.md`, 1 past/expired event, 1 `[guess]` brand claim) verifies `context` selects the active event once (by in-file date, not filename date), excludes duplicate legacy, separates expired event, preserves `[guess]` verbatim; `cluster` rejects expired/unknown event IDs. |
+| 5 | Human must pick idea AND destination site before "Why this matters" or draft | `pick` (with persisted concrete `target`), `why`, `save-draft`, `publish` | Unit tests calling `why` or `save-draft` before `pick` refuse (red control); changing Shopify `blog_id` or WordPress `site_url` after pick/approval refuses at `publish` with 0 HTTP calls (red control); no standalone unreviewed publisher CLI exists. |
+| 6 | 2–3 paragraph "Why this matters" note covering source/timeliness, brand/catalog/event relevance, reader angle | `why` validator + `why-this-matters-prompt.md` + `SKILL.md` review checklist | Unit test rejects 1-paragraph and 4-paragraph notes (red controls); accepts 2- or 3-paragraph notes; skill/prompt include explicit human review checklist verifying all 3 paragraphs and factual fidelity against `brand.md`/events/catalog. |
+| 7 | Same bookmark supports distinct write-ups per destination; never reused across brands/CMS targets | Per-destination `destinations[key]` map + bound `target` | Unit test picks same bookmark for `shopify:store-a`, `shopify:store-b`, and `wordpress:blog-b`, stores distinct notes, verifies isolation and zero cross-target reuse. |
+| 8 | Full note stored on backlog entry and used as draft intro/editor's-note; optional short summary -> Shopify `summary` & WP `excerpt` | `backlog.json`, `save-draft`, `publishers/shopify.py`, `publishers/wordpress.py` | Unit test verifies both `intro` and `editors_note` placements render into draft content and wire payloads, and `short_summary` maps to Shopify `article.summary` and WP `excerpt` (omitted when empty). |
+| 9 | Note cites/links source, quotes only short excerpts, no invented facts | Exact URL extraction + short-excerpt guard in `why` + prompt/skill checklist | Unit test rejects missing URL, rejects lookalike URL `https://example.invalid/story-other` for source `https://example.invalid/story`, and rejects >300-char quotes or full-excerpt pastes (red controls). |
+| 10 | Weak relevance flagged and idea skipped for that destination | `why --fit weak` -> `skipped_weak_fit` | Unit test flags weak fit on destination A -> `approve-why`, `save-draft`, `approve-draft`, and `publish` MUST refuse destination A with 0 HTTP calls (red controls), while destination B for the same bookmark proceeds cleanly. |
+| 11 | Human reviews write-up before outline/draft and before CMS push | Hash-bound `why_reviewed`/`why_approved_hash` + `approve-draft` + `draft_approved_hash` | Unit test verifies `save-draft` refuses when `why_reviewed=False`; A→B note edit (text, placement, or `short_summary`) + re-approving B still produces 0 CMS requests until draft is re-saved with B and re-approved via `approve-draft`, then the next request carries B and B's summary. |
+| 12 | Phase 1 creates Shopify article with `isPublished: false`, never publishes | `publishers/shopify.py` | Recording opener test asserts wire payload has `author: {"name": ...}`, `isPublished: False`, no `publishDate`; rejects `is_published=True`, `publish_date=...`, GraphQL `errors`/`userErrors`, or `article.isPublished != False` (red controls). |
+| 13 | Phase 2 creates WordPress post with `status: draft`, never publishes | `publishers/wordpress.py` | Recording opener test asserts wire payload has `status: "draft"`, omits `tags` unless integer term IDs, rejects string `tags`, non-draft `status`, non-HTTPS URL, or response `status != "draft"` (red controls). |
+| 14 | Any CMS write requires `--approve-publish` AND `BLOG_DRAFT_ALLOW_PUBLISH=1`; without both, dry run or refusal | `publishers/__init__.py` + both writers + `scripts/raindrop_ideas.py publish` | Full 5-case gate matrix (neither, flag-only, env-only, `--dry-run`, both) executed against BOTH Shopify and WordPress writers AND `scripts/raindrop_ideas.py publish` through real validation/gate/payload builders with recording HTTP transport. |
+| 15 | Tests cover validation, publish gate, and draft-only payloads (like `tests/test_content_queue.py`) | `tests/test_raindrop_blog_drafts.py` | `python3 -B -m unittest discover -s tests` runs existing 8 tests plus all new tests cleanly with zero network access. |
 
 ---
 
 ## 5. Bounded Test Scope & Explicit Non-Scope
 
-- **In-scope tests (`tests/test_raindrop_blog_drafts.py`):** stdlib `unittest` tests using `tempfile.TemporaryDirectory`, real temporary `git init` repos (for gitignore red/green controls), synthetic Raindrop/brand/event/catalog fixtures, and injected fake HTTP openers (testing both library functions and CLI subprocess exits).
+- **In-scope tests (`tests/test_raindrop_blog_drafts.py`):** stdlib `unittest` tests using `tempfile.TemporaryDirectory`, real temporary `git init` repos (and non-git dirs for fail-closed checks), synthetic Raindrop/brand/event/catalog fixtures, and injected recording HTTP openers (testing both library functions and CLI subprocesses).
 - **Explicit test non-scope:** No live network calls to Raindrop, Shopify, or WordPress; no third-party test runners (`pytest`), mock libraries, or fuzzers; no changes to existing `tests/test_save_connections.py` or `tests/test_inventory_workflows.py`.
 - **Manual smoke runs (Step 7):**
-  1. *Main path:* Temp git repo with `brands/` gitignored -> CLI `pull --input` -> `context` -> `pick` -> `why` -> `approve-why` -> `save-draft` -> `approve-draft` -> `validate` -> `publish --cms shopify --dry-run` and `--cms wordpress --dry-run`.
-  2. *Adjacent real-world path:* Rerun `pull` with overlapping bookmarks (confirm dedupe), pick a second destination with `--fit weak` (confirm skipped & blocked), and attempt `publish` without `BLOG_DRAFT_ALLOW_PUBLISH=1` (confirm refusal exit 1).
+  1. *Main path:* Temp git repo with `brands/` gitignored -> CLI `pull --input` -> `context` -> `pick` -> `why` -> `approve-why` -> `save-draft` -> `approve-draft` -> `validate` -> `publish --dry-run` for both Shopify and WordPress destinations.
+  2. *Adjacent real-world path:* Rerun `pull` in a fresh CLI process after removing an idea row (confirm persisted dedupe), pick a destination with `--fit weak` (confirm skipped & blocked), edit an approved note A→B (confirm stale draft refused), and attempt `publish` without `BLOG_DRAFT_ALLOW_PUBLISH=1` (confirm refusal exit 1).
 
 ---
 
 ## 6. Ordered Implementation List
 
-1. Create `publishers/__init__.py`, `publishers/shopify.py`, and `publishers/wordpress.py` (shared gate + Phase 1 & Phase 2 draft-only publishers + CLIs). Verify with focused import/CLI checks.
-2. Create `scripts/raindrop_ideas.py` (gitignore guard, Raindrop pull + highlights + dedupe, brand/event/catalog context reader, pick, per-destination why-this-matters validator/writer, human review gates, draft composer/validator, and publish dispatcher).
-3. Create `integrations/raindrop/SKILL.md`, `integrations/raindrop/README.md`, and `integrations/raindrop/why-this-matters-prompt.md`.
+1. Create `publishers/__init__.py`, `publishers/shopify.py`, and `publishers/wordpress.py` (shared gate + secret redaction + Phase 1 & Phase 2 draft-only library writers).
+2. Create `scripts/raindrop_ideas.py` (fail-closed gitignore guard, Raindrop paginated pull + highlights + persisted ID/URL dedupe, brand/event/catalog context reader, target-bound `pick`, per-destination `why` validator with exact URL & short-excerpt checks, hash-bound `approve-why`/`save-draft`/`approve-draft`, `validate`, and sole operator-facing `publish`).
+3. Create `integrations/raindrop/SKILL.md`, `integrations/raindrop/README.md`, and `integrations/raindrop/why-this-matters-prompt.md` (including explicit human review checklist and waiting for `approve-why` before outlining).
 4. Add single-line module links/entries in `README.md`, `skills/marketing-manager/SKILL.md`, and `CHANGELOG.md`.
-5. Create `tests/test_raindrop_blog_drafts.py` covering all 15 acceptance criteria and red controls.
-6. Run `python3 -B -m unittest discover -s tests -v`, run Step 7 main + adjacent CLI smoke checks, and verify `git diff` / secret hygiene.
+5. Create `tests/test_raindrop_blog_drafts.py` covering all 15 acceptance criteria, all red controls, and both CMS writers end-to-end.
+6. Run `python3 -B -m unittest discover -s tests -v`, run §5 manual main + adjacent CLI smoke checks (recording receipts), and verify `git diff` / secret hygiene.
 
 ---
 
 ## 7. Risks & Mitigations
 
-- **Secret or private-data leakage into tracked files:** Mitigated by fail-closed `git check-ignore -q -- brands/`, rejecting secret keys in `config.json`, reading credentials only from env vars, redacting tokens in error messages, and excluding tokens from `--dry-run` output.
-- **Accidental live publication on Shopify or WordPress:** Mitigated by hardcoding `isPublished: false` / `status: "draft"`, rejecting `publishDate` / non-draft statuses at payload construction, and enforcing the dual gate (`--approve-publish` + `BLOG_DRAFT_ALLOW_PUBLISH=1`) before any HTTP call.
+- **Secret or private-data leakage into tracked files:** Mitigated by fail-closed `git check-ignore -q -- brands/` (refusing non-git and unignored roots), rejecting secret keys in `config.json`, reading credentials only from env vars, redacting tokens/passwords/Basic headers in errors, and excluding credentials from `--dry-run` output.
+- **Bypassing human review or pushing stale/mismatched targets:** Mitigated by keeping `scripts/raindrop_ideas.py publish` as the sole operator-facing write CLI, persisting concrete non-secret target identity at `pick` and verifying it at `publish`, and SHA-256 hash-binding both `why` and `draft` approvals so any edit invalidates downstream eligibility.
+- **Accidental live publication on Shopify or WordPress:** Mitigated by hardcoding `isPublished: false` / `status: "draft"`, rejecting `publishDate` / non-draft statuses at payload construction, verifying draft status in CMS responses before recording success, and enforcing the dual gate (`--approve-publish` + `BLOG_DRAFT_ALLOW_PUBLISH=1`) at the writer boundary.
 - **Merge conflict with open PRs `#8` / `#12`:** Mitigated by keeping all code in new GH-13 paths (`integrations/raindrop/`, `scripts/raindrop_ideas.py`, `publishers/`, `tests/test_raindrop_blog_drafts.py`) and limiting shared doc edits to single-line additions in `README.md`, `skills/marketing-manager/SKILL.md`, and `CHANGELOG.md`.
