@@ -1455,6 +1455,123 @@ class FinalQARegressionTests(unittest.TestCase):
             self.assertFalse(dest["draft"]["draft_reviewed"])
             self.assertEqual(dest["status"], "draft_ready")
 
+    def test_modified_review_markdown_refused_by_approve_draft_and_validate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+            backlog = json.loads((repo / "brands/acme/blog/backlog.json").read_text(encoding="utf-8"))
+            md_rel = backlog["ideas"][0]["destinations"]["wordpress:blog-b"]["draft"]["markdown_path"]
+            md_file = repo / "brands/acme/blog" / md_rel
+            # Modify only the human-review Markdown file on disk.
+            md_file.write_text("# Tampered review copy\n\nDifferent article text.\n", encoding="utf-8")
+
+            # validate must fail because draft.md diverged from draft.json
+            v = run_cli(
+                "validate", "--business", "acme", "--root", str(repo),
+                "--idea", "rd-300", "--destination-key", "wordpress:blog-b", "--require-draft",
+            )
+            self.assertNotEqual(v.returncode, 0)
+            self.assertIn("differs from the saved draft JSON", v.stdout)
+
+            # approve-draft must also refuse when draft.md diverges from draft.json
+            a = run_cli(
+                "approve-draft", "--business", "acme", "--root", str(repo),
+                "--idea", "rd-300", "--destination-key", "wordpress:blog-b",
+            )
+            self.assertNotEqual(a.returncode, 0)
+            self.assertIn("differs from the saved draft JSON", a.stderr)
+
+    def test_empty_leading_editors_note_html_still_prepends_full_approved_block(self):
+        url = "https://example.invalid/story"
+        paras = raindrop_ideas.validate_why_text("Source {0}.\n\nReaders benefit.".format(url), url)
+        note = {"paragraphs": paras, "placement": "editors_note"}
+        expected_block = raindrop_ideas.render_why_html(note)
+        rendered_note = expected_block.split("</h2>\n", 1)[1].split("\n</section>", 1)[0]
+        raw = '<section class="editors-note"></section><p>Article.</p>' + rendered_note
+        md, wire = raindrop_ideas.compose_draft_bodies(note, body_html=raw)
+        self.assertNotEqual(wire, raw)
+        self.assertTrue(wire.startswith(expected_block))
+        self.assertIn("Editor's Note: Why This Matters", md)
+
+    def test_publish_writeback_coordinates_with_concurrent_weak_fit_both_orderings(self):
+        import time
+        from unittest.mock import patch
+
+        real_load = raindrop_ideas.load_backlog
+        real_lock = raindrop_ideas.backlog_lock
+        key = "wordpress:blog-b"
+
+        # Ordering B: competing CLI starts while publisher holds backlog_lock mid-writeback.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({"id": 42, "status": "draft"}))
+            bg_procs = []
+
+            def load_spawn_b(*args, **kwargs):
+                snap = real_load(*args, **kwargs)
+                if recorder.requests and not bg_procs:
+                    proc = subprocess.Popen(
+                        [
+                            sys.executable, "-B", str(SCRIPT),
+                            "why", "--root", str(repo), "--business", "acme",
+                            "--idea", "rd-300", "--destination-key", key,
+                            "--fit", "weak", "--reason", "Editorial fit changed",
+                        ],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    )
+                    bg_procs.append(proc)
+                    time.sleep(0.3)
+                    self.assertIsNone(proc.poll(), "Competing writer must block on backlog_lock")
+                return snap
+
+            with patch.object(raindrop_ideas, "load_backlog", load_spawn_b):
+                raindrop_ideas.publish_destination(
+                    root=repo, slug="acme", idea_id="rd-300", destination_key=key,
+                    approve_publish=True, allow_publish_value="1",
+                    wordpress_username="dummy", wordpress_app_password="dummy",
+                    opener=recorder,
+                )
+            self.assertEqual(len(bg_procs), 1)
+            _out, err = bg_procs[0].communicate(timeout=15)
+            self.assertEqual(bg_procs[0].returncode, 0, err)
+            dest = raindrop_ideas.find_idea(real_load(repo, "acme"), "rd-300")["destinations"][key]
+            self.assertEqual(dest["fit"], "weak")
+            self.assertEqual(dest["status"], "skipped_weak_fit")
+            self.assertFalse(dest["draft"]["draft_reviewed"])
+
+        # Ordering A: competing CLI commits weak-fit after CMS response, right before writeback lock.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({"id": 43, "status": "draft"}))
+            ran_b = []
+
+            def lock_after_b(*args, **kwargs):
+                if recorder.requests and not ran_b:
+                    rb = run_cli(
+                        "why", "--root", str(repo), "--business", "acme",
+                        "--idea", "rd-300", "--destination-key", key,
+                        "--fit", "weak", "--reason", "Editorial fit changed first",
+                    )
+                    self.assertEqual(rb.returncode, 0, rb.stderr)
+                    ran_b.append(True)
+                return real_lock(*args, **kwargs)
+
+            with patch.object(raindrop_ideas, "backlog_lock", lock_after_b):
+                res = raindrop_ideas.publish_destination(
+                    root=repo, slug="acme", idea_id="rd-300", destination_key=key,
+                    approve_publish=True, allow_publish_value="1",
+                    wordpress_username="dummy", wordpress_app_password="dummy",
+                    opener=recorder,
+                )
+            self.assertEqual(ran_b, [True])
+            self.assertTrue(res.get("local_state_changed_during_publish"))
+            dest = raindrop_ideas.find_idea(real_load(repo, "acme"), "rd-300")["destinations"][key]
+            self.assertEqual(dest["fit"], "weak")
+            self.assertEqual(dest["status"], "skipped_weak_fit")
+            self.assertFalse(dest["draft"]["draft_reviewed"])
+
 
 if __name__ == "__main__":
     unittest.main()

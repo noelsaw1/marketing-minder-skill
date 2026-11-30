@@ -12,7 +12,9 @@ Single operator-facing entrypoint for:
 """
 
 import argparse
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import html
 import json
@@ -305,6 +307,25 @@ def ensure_private_outputs_ignored(root, output_paths=()):
 def ensure_private_dir(path):
     path.mkdir(parents=True, exist_ok=True)
     os.chmod(path, 0o700)
+
+
+@contextlib.contextmanager
+def backlog_lock(root, slug):
+    """Serialize read-modify-write mutations to brands/<slug>/blog/backlog.json across processes."""
+    base, _json_path, _md_path = backlog_paths(root, slug)
+    lock_path = base / ".backlog.lock"
+    ensure_private_outputs_ignored(root, [lock_path])
+    ensure_private_dir(base)
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        os.chmod(lock_path, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield lock_path
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def write_private_text(root, base_dir, path, text):
@@ -1152,15 +1173,7 @@ def _md_starts_with_placed_why(raw_md, why_note):
 
 
 def _html_starts_with_placed_why(raw_html, why_note, why_html_block):
-    if raw_html.startswith(why_html_block):
-        return True
-    if why_note.get("placement") == "editors_note":
-        return raw_html.lstrip().startswith('<section class="editors-note">') and all(
-            _inline_markdown_to_html(p) in raw_html for p in why_note["paragraphs"]
-        )
-    return raw_html.lstrip().startswith('<div class="why-this-matters-intro">') and all(
-        _inline_markdown_to_html(p) in raw_html for p in why_note["paragraphs"]
-    )
+    return raw_html.lstrip().startswith(why_html_block)
 
 
 def compose_draft_bodies(why_note, body_markdown="", body_html=""):
@@ -1214,6 +1227,41 @@ def draft_file_paths(root, slug, idea_id, destination_key):
     stem = "{0}-{1}--{2}".format(safe_idea, id_hash, safe_key)
     drafts_dir = base / "drafts"
     return drafts_dir / "{0}.json".format(stem), drafts_dir / "{0}.md".format(stem)
+
+
+def render_draft_review_markdown(draft_doc):
+    """Render the canonical human-review Markdown copy from a draft JSON document."""
+    lines = [
+        "# {0}".format(str(draft_doc.get("title") or "")),
+        "",
+        "- Destination: `{0}`".format(str(draft_doc.get("destination_key") or "")),
+        "- Source: {0}".format(str(draft_doc.get("source_url") or "")),
+    ]
+    author = str(draft_doc.get("author") or "")
+    if author:
+        lines.append("- Author: {0}".format(author))
+    summary = str(draft_doc.get("summary") or "")
+    if summary:
+        lines.append("- Summary: {0}".format(summary))
+    lines.extend(["", str(draft_doc.get("body_markdown") or ""), ""])
+    return "\n".join(lines)
+
+
+def verify_draft_review_markdown(base, draft_meta, draft_doc):
+    """Ensure the rendered review Markdown copy on disk matches the canonical draft JSON."""
+    md_rel = str(draft_meta.get("markdown_path") or "").strip()
+    if not md_rel:
+        raise ValueError("Saved draft is missing its rendered review Markdown path; re-run save-draft")
+    draft_md_path = base / md_rel
+    if not draft_md_path.is_file():
+        raise ValueError("Rendered review Markdown file missing on disk: {0}".format(md_rel))
+    actual_md = draft_md_path.read_text(encoding="utf-8")
+    expected_md = render_draft_review_markdown(draft_doc)
+    if actual_md != expected_md:
+        raise ValueError(
+            "Rendered review Markdown file ({0}) differs from the saved draft JSON; "
+            "re-run save-draft so the review copy matches the CMS payload".format(md_rel)
+        )
 
 
 def validate_destination_state(root, slug, idea, destination_key, *, require_draft=False, include_draft_doc=False):
@@ -1282,6 +1330,11 @@ def validate_destination_state(root, slug, idea, destination_key, *, require_dra
     if draft_doc.get("target") != target:
         errors.append("Saved draft target does not match picked destination target")
 
+    try:
+        verify_draft_review_markdown(base, draft_meta, draft_doc)
+    except ValueError as exc:
+        errors.append(str(exc))
+
     current_draft_hash = compute_draft_hash(draft_doc)
     if not draft_meta.get("draft_reviewed") or draft_meta.get("draft_approved_hash") != current_draft_hash:
         errors.append("Saved draft requires human review approval (run approve-draft)")
@@ -1328,13 +1381,10 @@ def cmd_pull(args, opener=None):
     ensure_private_outputs_ignored(root, [json_path, md_path])
 
     config = load_local_config(root, slug)
-    backlog = load_backlog(root, slug)
     brand_path = root / "brands" / slug / "brand.md"
-    if brand_path.is_file():
-        brand_data = parse_brand_file(brand_path.read_text(encoding="utf-8"))
-        check_brand_site_collision(backlog, brand_data, expected_site=args.expected_site or "")
-        if brand_data.get("site") and not backlog.get("brand_site"):
-            backlog["brand_site"] = brand_data["site"]
+    brand_data = parse_brand_file(brand_path.read_text(encoding="utf-8")) if brand_path.is_file() else None
+    if brand_data is not None:
+        check_brand_site_collision(load_backlog(root, slug), brand_data, expected_site=args.expected_site or "")
 
     if args.input:
         raw_payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -1375,8 +1425,14 @@ def cmd_pull(args, opener=None):
             opener=opener,
         )
 
-    summary = ingest_bookmarks(backlog, items)
-    save_backlog(root, slug, backlog)
+    with backlog_lock(root, slug):
+        backlog = load_backlog(root, slug)
+        if brand_data is not None:
+            check_brand_site_collision(backlog, brand_data, expected_site=args.expected_site or "")
+            if brand_data.get("site") and not backlog.get("brand_site"):
+                backlog["brand_site"] = brand_data["site"]
+        summary = ingest_bookmarks(backlog, items)
+        save_backlog(root, slug, backlog)
     output = {
         "command": "pull",
         "business": slug,
@@ -1429,6 +1485,19 @@ def cmd_context(args):
     return 0
 
 
+def _with_backlog_lock(fn):
+    """Run a local backlog-mutating subcommand while holding backlog_lock(root, business)."""
+    def wrapped(args, *extra, **kwargs):
+        slug = require_slug(args.business)
+        root = Path(args.root).resolve()
+        with backlog_lock(root, slug):
+            return fn(args, *extra, **kwargs)
+    wrapped.__name__ = fn.__name__
+    wrapped.__doc__ = fn.__doc__
+    return wrapped
+
+
+@_with_backlog_lock
 def cmd_cluster(args):
     slug = require_slug(args.business)
     root = Path(args.root).resolve()
@@ -1469,6 +1538,7 @@ def cmd_cluster(args):
     return 0
 
 
+@_with_backlog_lock
 def cmd_pick(args):
     slug = require_slug(args.business)
     root = Path(args.root).resolve()
@@ -1541,6 +1611,7 @@ def cmd_pick(args):
     return 0
 
 
+@_with_backlog_lock
 def cmd_why(args):
     slug = require_slug(args.business)
     root = Path(args.root).resolve()
@@ -1655,6 +1726,7 @@ def cmd_why(args):
     return 0
 
 
+@_with_backlog_lock
 def cmd_approve_why(args):
     slug = require_slug(args.business)
     root = Path(args.root).resolve()
@@ -1705,6 +1777,7 @@ def cmd_approve_why(args):
     return 0
 
 
+@_with_backlog_lock
 def cmd_save_draft(args):
     slug = require_slug(args.business)
     root = Path(args.root).resolve()
@@ -1800,20 +1873,8 @@ def cmd_save_draft(args):
     draft_hash = compute_draft_hash(draft_doc)
     draft_doc["content_hash"] = draft_hash
 
-    md_render = [
-        "# {0}".format(title),
-        "",
-        "- Destination: `{0}`".format(args.destination_key),
-        "- Source: {0}".format(draft_doc["source_url"]),
-    ]
-    if author:
-        md_render.append("- Author: {0}".format(author))
-    if summary:
-        md_render.append("- Summary: {0}".format(summary))
-    md_render.extend(["", final_md, ""])
-
     write_private_json(root, base, draft_json_path, draft_doc)
-    write_private_text(root, base, draft_md_path, "\n".join(md_render))
+    write_private_text(root, base, draft_md_path, render_draft_review_markdown(draft_doc))
 
     rel_json = draft_json_path.relative_to(base).as_posix()
     rel_md = draft_md_path.relative_to(base).as_posix()
@@ -1853,6 +1914,7 @@ def cmd_save_draft(args):
     return 0
 
 
+@_with_backlog_lock
 def cmd_approve_draft(args):
     slug = require_slug(args.business)
     root = Path(args.root).resolve()
@@ -1888,6 +1950,8 @@ def cmd_approve_draft(args):
         raise ValueError("Cannot approve draft: draft predates the latest 'Why this matters' note; re-run save-draft")
     if draft_doc.get("target") != dest.get("target"):
         raise ValueError("Cannot approve draft: draft target does not match picked destination target")
+
+    verify_draft_review_markdown(base, draft_meta, draft_doc)
 
     current_draft_hash = compute_draft_hash(draft_doc)
     if current_draft_hash != draft_meta.get("content_hash"):
@@ -2072,36 +2136,38 @@ def publish_destination(
         )
 
     if not dry_run:
-        # Reload latest backlog before persisting so a concurrent save-draft or
-        # retarget is never clobbered or falsely marked draft_pushed.
-        fresh_backlog = load_backlog(root_path, slug)
-        try:
-            fresh_idea = find_idea(fresh_backlog, idea_id)
-            fresh_dest = find_destination(fresh_idea, destination_key)
-        except ValueError:
-            fresh_dest = None
+        # Hold the per-business backlog lock across reload-check-save (never across
+        # the outbound CMS HTTP request) so concurrent local edits serialize cleanly.
+        with backlog_lock(root_path, slug):
+            fresh_backlog = load_backlog(root_path, slug)
+            try:
+                fresh_idea = find_idea(fresh_backlog, idea_id)
+                fresh_dest = find_destination(fresh_idea, destination_key)
+            except ValueError:
+                fresh_dest = None
 
-        same_revision = (
-            isinstance(fresh_dest, dict)
-            and fresh_dest.get("target") == persisted_target
-            and isinstance(fresh_dest.get("draft"), dict)
-            and fresh_dest["draft"].get("content_hash") == validated_draft_hash
-            and fresh_dest["draft"].get("draft_reviewed") is True
-            and fresh_dest["draft"].get("draft_approved_hash") == validated_draft_hash
-        )
-        if same_revision:
-            fresh_dest["cms_draft"] = {
-                "cms": cms,
-                "remote_id": result.get("remote_id", ""),
-                "remote_url": result.get("remote_url") or result.get("handle", ""),
-                "status": "draft",
-                "target": dict(persisted_target),
-                "pushed_at": utc_now_iso(),
-            }
-            fresh_dest["status"] = "draft_pushed"
-            save_backlog(root_path, slug, fresh_backlog)
-        else:
-            result["local_state_changed_during_publish"] = True
+            same_revision = (
+                isinstance(fresh_dest, dict)
+                and fresh_dest.get("fit") == "strong"
+                and fresh_dest.get("target") == persisted_target
+                and isinstance(fresh_dest.get("draft"), dict)
+                and fresh_dest["draft"].get("content_hash") == validated_draft_hash
+                and fresh_dest["draft"].get("draft_reviewed") is True
+                and fresh_dest["draft"].get("draft_approved_hash") == validated_draft_hash
+            )
+            if same_revision:
+                fresh_dest["cms_draft"] = {
+                    "cms": cms,
+                    "remote_id": result.get("remote_id", ""),
+                    "remote_url": result.get("remote_url") or result.get("handle", ""),
+                    "status": "draft",
+                    "target": dict(persisted_target),
+                    "pushed_at": utc_now_iso(),
+                }
+                fresh_dest["status"] = "draft_pushed"
+                save_backlog(root_path, slug, fresh_backlog)
+            else:
+                result["local_state_changed_during_publish"] = True
 
     return result
 
