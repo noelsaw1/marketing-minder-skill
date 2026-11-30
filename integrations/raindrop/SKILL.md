@@ -88,7 +88,7 @@ python3 scripts/raindrop_ideas.py approve-why --business BUSINESS_SLUG \
 Do not draft the outline or article until `approve-why` has completed.
 
 1. Draft a concise outline/brief grounded in the approved note, `brand.md`, and active events. If the operator explicitly asks for keyword or search-intent research, optionally consult `recipes/insightfulpipe-ahrefs.md`.
-2. Draft the article body and save it via `save-draft` (which embeds the approved "Why this matters" note as the intro or labeled Editor's Note and carries the optional short summary):
+2. Draft the article body (supplying either `body_markdown` or `body_html`, never both, so the review file and CMS payload stay identical) and save it via `save-draft` (which embeds the approved "Why this matters" note as the intro or labeled Editor's Note and carries the optional short summary):
 
 ```sh
 python3 scripts/raindrop_ideas.py save-draft --business BUSINESS_SLUG \
@@ -96,7 +96,7 @@ python3 scripts/raindrop_ideas.py save-draft --business BUSINESS_SLUG \
   --draft brands/BUSINESS_SLUG/blog/draft-input.json
 ```
 
-3. Ask the human to review the rendered local draft (`brands/<business-slug>/blog/drafts/<idea>--<dest>.md`) and approve it:
+3. Ask the human to review the rendered local draft (`brands/<business-slug>/blog/drafts/<idea>-<hash>--<dest>.md`) and approve it:
 
 ```sh
 python3 scripts/raindrop_ideas.py approve-draft --business BUSINESS_SLUG \

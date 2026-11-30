@@ -207,9 +207,10 @@ def create_shopify_draft(
     if not isinstance(article, dict) or not article.get("id"):
         raise RuntimeError("Shopify articleCreate succeeded without an article id")
     if article.get("isPublished") is not False:
+        safe_pub = redact_secrets(repr(article.get("isPublished")), secrets)
         raise RuntimeError(
-            "Shopify articleCreate returned unexpected isPublished={0!r}; refusing to record draft".format(
-                article.get("isPublished")
+            "Shopify articleCreate returned unexpected isPublished={0}; refusing to record draft".format(
+                safe_pub[:200]
             )
         )
 

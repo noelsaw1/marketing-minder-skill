@@ -23,7 +23,7 @@ def require_publish_gate(approve_publish, allow_publish_value, dry_run=False):
     """
     if dry_run:
         return "dry_run"
-    if approve_publish is True and str(allow_publish_value or "").strip() == "1":
+    if approve_publish is True and allow_publish_value == "1":
         return "live_draft"
     raise PublishGateRefused(
         "Refusing to contact CMS. Pass --approve-publish and set "

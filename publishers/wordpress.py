@@ -158,9 +158,10 @@ def create_wordpress_draft(
     if not isinstance(parsed, dict) or not parsed.get("id"):
         raise RuntimeError("WordPress response missing created post id")
     if parsed.get("status") != "draft":
+        safe_status = redact_secrets(repr(parsed.get("status")), secrets)
         raise RuntimeError(
-            "WordPress returned non-draft status {0!r}; refusing to record draft".format(
-                parsed.get("status")
+            "WordPress returned non-draft status {0}; refusing to record draft".format(
+                safe_status[:200]
             )
         )
 

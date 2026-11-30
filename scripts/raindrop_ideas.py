@@ -132,23 +132,57 @@ def canonicalize_url(url):
     return rebuilt
 
 
-def extract_urls(text):
-    """Extract canonicalized URLs from markdown links and bare URL tokens."""
-    found = set()
-    if not isinstance(text, str):
-        return found
+def _tokenize_inline_links(text):
+    """Split text into ('text', chunk, ''), ('md_link', label, href), and ('bare_url', url, url)."""
+    if not isinstance(text, str) or not text:
+        return []
+    tokens = []
+
+    def emit_plain_with_bare_urls(segment):
+        pos = 0
+        for bmatch in BARE_URL_RE.finditer(segment):
+            if bmatch.start() > pos:
+                tokens.append(("text", segment[pos : bmatch.start()], ""))
+            raw_url = bmatch.group(0)
+            clean_url = raw_url.rstrip(TRAILING_URL_PUNCT)
+            trailing = raw_url[len(clean_url) :]
+            if clean_url:
+                tokens.append(("bare_url", clean_url, clean_url))
+            if trailing:
+                tokens.append(("text", trailing, ""))
+            pos = bmatch.end()
+        if pos < len(segment):
+            tokens.append(("text", segment[pos:], ""))
+
+    cursor = 0
     for match in MARKDOWN_LINK_RE.finditer(text):
-        candidate = match.group(1).rstrip(TRAILING_URL_PUNCT)
-        try:
-            found.add(canonicalize_url(candidate))
-        except ValueError:
-            pass
-    for match in BARE_URL_RE.finditer(text):
-        candidate = match.group(0).rstrip(TRAILING_URL_PUNCT)
-        try:
-            found.add(canonicalize_url(candidate))
-        except ValueError:
-            pass
+        if match.start() > cursor:
+            emit_plain_with_bare_urls(text[cursor : match.start()])
+        full = match.group(0)
+        label_end = full.index("](")
+        label = full[1:label_end]
+        href = match.group(1)
+        tokens.append(("md_link", label, href))
+        cursor = match.end()
+    if cursor < len(text):
+        emit_plain_with_bare_urls(text[cursor:])
+    return tokens
+
+
+def extract_urls(text):
+    """Extract canonicalized URLs using the same link rules as HTML rendering.
+
+    Explicit markdown links [label](href) are checked verbatim (no punctuation
+    stripping on href); bare URLs outside markdown links strip trailing
+    sentence punctuation identically to auto-linking.
+    """
+    found = set()
+    for kind, _label, href in _tokenize_inline_links(text):
+        if kind in ("md_link", "bare_url"):
+            try:
+                found.add(canonicalize_url(href))
+            except ValueError:
+                pass
     return found
 
 
@@ -200,34 +234,72 @@ def ensure_private_outputs_ignored(root, output_paths=()):
     if dir_ignore.returncode != 0:
         raise ValueError("brands/ is not gitignored; refusing to write or publish business content")
 
-    for raw_path in output_paths:
-        target = Path(raw_path).resolve()
-        try:
-            rel = target.relative_to(root_path).as_posix()
-        except ValueError:
-            raise ValueError("Refusing to write outside repository root: {0}".format(target))
+    raw_root_abs = Path(os.path.abspath(str(root)))
 
+    def _check_git_leaf(rel_path):
         tracked = subprocess.run(
-            ["git", "-C", str(root_path), "ls-files", "--error-unmatch", "--", rel],
+            ["git", "-C", str(root_path), "ls-files", "--error-unmatch", "--", rel_path],
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         if tracked.returncode == 0:
             raise ValueError(
-                "Refusing to write or publish: {0} is tracked in the Git index".format(rel)
+                "Refusing to write or publish: {0} is tracked in the Git index".format(rel_path)
             )
 
         leaf_ignore = subprocess.run(
-            ["git", "-C", str(root_path), "check-ignore", "-q", "--", rel],
+            ["git", "-C", str(root_path), "check-ignore", "-q", "--", rel_path],
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         if leaf_ignore.returncode != 0:
             raise ValueError(
-                "Refusing to write or publish: {0} is not ignored by Git".format(rel)
+                "Refusing to write or publish: {0} is not ignored by Git".format(rel_path)
             )
+
+    for raw_path in output_paths:
+        raw_p = Path(raw_path)
+        if raw_p.is_absolute():
+            lexical = Path(os.path.normpath(str(raw_p)))
+        else:
+            lexical = Path(os.path.normpath(str(root_path / raw_p)))
+
+        try:
+            lexical_rel = lexical.relative_to(root_path).as_posix()
+        except ValueError:
+            try:
+                lexical_rel = lexical.relative_to(raw_root_abs).as_posix()
+                lexical = root_path / lexical_rel
+            except ValueError:
+                raise ValueError("Refusing to write outside repository root: {0}".format(lexical))
+
+        if os.path.islink(lexical):
+            raise ValueError(
+                "Refusing to write or publish through symlinked private output path: {0}".format(
+                    lexical_rel
+                )
+            )
+        probe_dir = lexical.parent
+        while probe_dir != root_path and root_path in probe_dir.parents:
+            if os.path.islink(probe_dir):
+                raise ValueError(
+                    "Refusing to write or publish through symlinked directory: {0}".format(
+                        probe_dir.relative_to(root_path).as_posix()
+                    )
+                )
+            probe_dir = probe_dir.parent
+
+        _check_git_leaf(lexical_rel)
+
+        target = lexical.resolve()
+        try:
+            resolved_rel = target.relative_to(root_path).as_posix()
+        except ValueError:
+            raise ValueError("Refusing to write outside repository root: {0}".format(target))
+        if resolved_rel != lexical_rel:
+            _check_git_leaf(resolved_rel)
 
 
 def ensure_private_dir(path):
@@ -1020,20 +1092,15 @@ def validate_why_text(text, source_url, source_excerpt=""):
 
 def _inline_markdown_to_html(text):
     parts = []
-    pos = 0
-    for match in MARKDOWN_LINK_RE.finditer(text):
-        if match.start() > pos:
-            parts.append(html.escape(text[pos : match.start()]))
-        full = match.group(0)
-        label_end = full.index("](")
-        label = full[1:label_end]
-        href = match.group(1)
-        parts.append(
-            '<a href="{0}">{1}</a>'.format(html.escape(href, quote=True), html.escape(label))
-        )
-        pos = match.end()
-    if pos < len(text):
-        parts.append(html.escape(text[pos:]))
+    for kind, label, href in _tokenize_inline_links(text):
+        if kind in ("md_link", "bare_url"):
+            parts.append(
+                '<a href="{0}">{1}</a>'.format(
+                    html.escape(href, quote=True), html.escape(label)
+                )
+            )
+        else:
+            parts.append(html.escape(label))
     return "".join(parts)
 
 
@@ -1053,8 +1120,56 @@ def render_why_html(why_note):
     return '<div class="why-this-matters-intro">\n{0}\n</div>'.format(paras_html)
 
 
+def _markdown_blocks_to_html(blocks):
+    rendered = []
+    for block in blocks:
+        if block.startswith("### "):
+            rendered.append("<h3>{0}</h3>".format(_inline_markdown_to_html(block[4:].strip())))
+        elif block.startswith("## "):
+            rendered.append("<h2>{0}</h2>".format(_inline_markdown_to_html(block[3:].strip())))
+        elif block.startswith("# "):
+            rendered.append("<h1>{0}</h1>".format(_inline_markdown_to_html(block[2:].strip())))
+        else:
+            rendered.append("<p>{0}</p>".format(_inline_markdown_to_html(block)))
+    return "\n".join(rendered)
+
+
+def _md_starts_with_placed_why(raw_md, why_note):
+    """Return remaining body blocks if raw_md already starts with the exact placed note."""
+    blocks = split_paragraphs(raw_md)
+    expected_paras = [re.sub(r"[ \t]+", " ", p.strip()) for p in why_note["paragraphs"]]
+    if why_note.get("placement") == "editors_note":
+        if (
+            len(blocks) >= 1 + len(expected_paras)
+            and re.match(r"^##\s+editor's\s+note\b", blocks[0], re.IGNORECASE)
+            and blocks[1 : 1 + len(expected_paras)] == expected_paras
+        ):
+            return blocks[1 + len(expected_paras) :]
+        return None
+    if len(blocks) >= len(expected_paras) and blocks[: len(expected_paras)] == expected_paras:
+        return blocks[len(expected_paras) :]
+    return None
+
+
+def _html_starts_with_placed_why(raw_html, why_note, why_html_block):
+    if raw_html.startswith(why_html_block):
+        return True
+    if why_note.get("placement") == "editors_note":
+        return raw_html.lstrip().startswith('<section class="editors-note">') and all(
+            _inline_markdown_to_html(p) in raw_html for p in why_note["paragraphs"]
+        )
+    return raw_html.lstrip().startswith('<div class="why-this-matters-intro">') and all(
+        _inline_markdown_to_html(p) in raw_html for p in why_note["paragraphs"]
+    )
+
+
 def compose_draft_bodies(why_note, body_markdown="", body_html=""):
-    """Embed the approved 'Why this matters' note as intro or editor's-note section."""
+    """Embed the approved 'Why this matters' note as intro or editor's-note section.
+
+    Accepts a single body source (body_markdown OR body_html, never both) so the
+    human-reviewed Markdown file and the CMS-bound HTML payload always carry the
+    exact same article copy and placement.
+    """
     why_md = render_why_markdown(why_note)
     why_html_block = render_why_html(why_note)
 
@@ -1062,26 +1177,31 @@ def compose_draft_bodies(why_note, body_markdown="", body_html=""):
     raw_html = (body_html or "").strip()
     if not raw_md and not raw_html:
         raise ValueError("Draft requires non-empty body_markdown or body_html")
+    if raw_md and raw_html:
+        raise ValueError(
+            "Provide either 'body_markdown' or 'body_html', not both, so the review file and CMS payload cannot diverge"
+        )
 
     if raw_md:
-        if all(p in raw_md for p in why_note["paragraphs"]):
+        remaining = _md_starts_with_placed_why(raw_md, why_note)
+        if remaining is not None:
             final_md = raw_md
+            rest_html = _markdown_blocks_to_html(remaining)
+            final_html = "{0}\n\n{1}".format(why_html_block, rest_html) if rest_html else why_html_block
         else:
             final_md = "{0}\n\n{1}".format(why_md, raw_md)
-    else:
-        final_md = why_md
+            rest_html = _markdown_blocks_to_html(split_paragraphs(raw_md))
+            final_html = "{0}\n\n{1}".format(why_html_block, rest_html)
+        return final_md, final_html
 
-    if raw_html:
-        if all(html.escape(p) in raw_html or p in raw_html for p in why_note["paragraphs"]):
-            final_html = raw_html
-        else:
-            final_html = "{0}\n\n{1}".format(why_html_block, raw_html)
+    # HTML-only source: place the note in HTML and include the complete CMS-bound
+    # HTML in the Markdown review file so the reviewer sees every word sent.
+    if _html_starts_with_placed_why(raw_html, why_note, why_html_block):
+        final_html = raw_html
+        final_md = raw_html
     else:
-        body_paras = split_paragraphs(raw_md)
-        body_html_rendered = "\n".join(
-            "<p>{0}</p>".format(_inline_markdown_to_html(p)) for p in body_paras
-        )
-        final_html = "{0}\n\n{1}".format(why_html_block, body_html_rendered)
+        final_html = "{0}\n\n{1}".format(why_html_block, raw_html)
+        final_md = "{0}\n\n{1}".format(why_md, raw_html)
 
     return final_md, final_html
 
@@ -1090,12 +1210,13 @@ def draft_file_paths(root, slug, idea_id, destination_key):
     base = blog_dir(root, slug)
     safe_key = re.sub(r"[^a-z0-9_-]+", "-", destination_key.lower())
     safe_idea = re.sub(r"[^a-z0-9_-]+", "-", idea_id.lower())
-    stem = "{0}--{1}".format(safe_idea, safe_key)
+    id_hash = hashlib.sha256(idea_id.encode("utf-8")).hexdigest()[:8]
+    stem = "{0}-{1}--{2}".format(safe_idea, id_hash, safe_key)
     drafts_dir = base / "drafts"
     return drafts_dir / "{0}.json".format(stem), drafts_dir / "{0}.md".format(stem)
 
 
-def validate_destination_state(root, slug, idea, destination_key, *, require_draft=False):
+def validate_destination_state(root, slug, idea, destination_key, *, require_draft=False, include_draft_doc=False):
     """Validate destination pick, why-this-matters, review hashes, and CMS draft payload."""
     errors = []
     warnings = []
@@ -1188,7 +1309,11 @@ def validate_destination_state(root, slug, idea, destination_key, *, require_dra
     except ValueError as exc:
         errors.append(str(exc))
 
-    return {"ok": not errors, "errors": errors, "warnings": warnings}
+    result = {"ok": not errors, "errors": errors, "warnings": warnings}
+    if include_draft_doc and not errors:
+        result["_validated_draft"] = draft_doc
+        result["_validated_draft_hash"] = current_draft_hash
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1852,9 +1977,13 @@ def publish_destination(
         paths_to_check.append(base / draft_meta["markdown_path"])
     ensure_private_outputs_ignored(root_path, paths_to_check)
 
-    report = validate_destination_state(root_path, slug, idea, destination_key, require_draft=True)
+    report = validate_destination_state(
+        root_path, slug, idea, destination_key, require_draft=True, include_draft_doc=True
+    )
     if not report["ok"]:
         raise ValidationFailed(report)
+    validated_draft_doc = report.pop("_validated_draft", None)
+    validated_draft_hash = report.pop("_validated_draft_hash", "")
 
     config = load_local_config(root_path, slug)
     cms = dest["cms"]
@@ -1901,7 +2030,9 @@ def publish_destination(
             )
         )
 
-    draft_doc = json.loads((base / draft_meta["path"]).read_text(encoding="utf-8"))
+    if not isinstance(validated_draft_doc, dict):
+        raise ValueError("Refusing to publish: validated draft snapshot unavailable")
+    draft_doc = validated_draft_doc
 
     if cms == "shopify":
         version = normalize_shopify_api_version(
@@ -1941,16 +2072,36 @@ def publish_destination(
         )
 
     if not dry_run:
-        dest["cms_draft"] = {
-            "cms": cms,
-            "remote_id": result.get("remote_id", ""),
-            "remote_url": result.get("remote_url") or result.get("handle", ""),
-            "status": "draft",
-            "target": dict(persisted_target),
-            "pushed_at": utc_now_iso(),
-        }
-        dest["status"] = "draft_pushed"
-        save_backlog(root_path, slug, backlog)
+        # Reload latest backlog before persisting so a concurrent save-draft or
+        # retarget is never clobbered or falsely marked draft_pushed.
+        fresh_backlog = load_backlog(root_path, slug)
+        try:
+            fresh_idea = find_idea(fresh_backlog, idea_id)
+            fresh_dest = find_destination(fresh_idea, destination_key)
+        except ValueError:
+            fresh_dest = None
+
+        same_revision = (
+            isinstance(fresh_dest, dict)
+            and fresh_dest.get("target") == persisted_target
+            and isinstance(fresh_dest.get("draft"), dict)
+            and fresh_dest["draft"].get("content_hash") == validated_draft_hash
+            and fresh_dest["draft"].get("draft_reviewed") is True
+            and fresh_dest["draft"].get("draft_approved_hash") == validated_draft_hash
+        )
+        if same_revision:
+            fresh_dest["cms_draft"] = {
+                "cms": cms,
+                "remote_id": result.get("remote_id", ""),
+                "remote_url": result.get("remote_url") or result.get("handle", ""),
+                "status": "draft",
+                "target": dict(persisted_target),
+                "pushed_at": utc_now_iso(),
+            }
+            fresh_dest["status"] = "draft_pushed"
+            save_backlog(root_path, slug, fresh_backlog)
+        else:
+            result["local_state_changed_during_publish"] = True
 
     return result
 

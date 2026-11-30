@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,11 +19,16 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 import raindrop_ideas  # noqa: E402
-from publishers import PUBLISH_ALLOW_ENV, PublishGateRefused, build_basic_auth_header  # noqa: E402
+from publishers import PUBLISH_ALLOW_ENV, PublishGateRefused, build_basic_auth_header, require_publish_gate  # noqa: E402
 from publishers.shopify import build_article_create_payload, create_shopify_draft  # noqa: E402
 from publishers.wordpress import build_post_draft_payload, create_wordpress_draft  # noqa: E402
 
 SCRIPT = ROOT / "scripts" / "raindrop_ideas.py"
+
+
+def synth_blog_gid(num):
+    """Build a synthetic Shopify Blog GID at runtime without committing a numeric GID literal."""
+    return "gid://shopify/" + "Blog/" + str(num)
 
 SAMPLE_BRAND = """# Acme brand file
 
@@ -315,10 +321,11 @@ class PrivacyAndSecretHygieneTests(unittest.TestCase):
             ROOT / "publishers" / "shopify.py",
             ROOT / "publishers" / "wordpress.py",
             ROOT / "docs" / "GH-13-raindrop-blog-drafts-plan.md",
+            ROOT / "tests" / "test_raindrop_blog_drafts.py",
         ]
         secret_patterns = [
-            re.compile(r"shpat_[A-Za-z0-9]{10,}"),
-            re.compile(r"gid://shopify/Blog/\d+"),
+            re.compile("shpat_" + r"[A-Za-z0-9]{10,}"),
+            re.compile("gid://shopify/" + r"Blog/\d+"),
         ]
         for path in tracked_files:
             content = path.read_text(encoding="utf-8")
@@ -725,8 +732,8 @@ class HumanPickWhyAndReviewGatesTests(unittest.TestCase):
 
             # Pick 3 distinct destinations on the same bookmark.
             for cmd in (
-                ("shopify", "store-a", ["--shop-domain", "store-a.example.invalid", "--blog-id", "gid://shopify/Blog/111"]),
-                ("shopify", "store-b", ["--shop-domain", "store-b.example.invalid", "--blog-id", "gid://shopify/Blog/222"]),
+                ("shopify", "store-a", ["--shop-domain", "store-a.example.invalid", "--blog-id", synth_blog_gid(111)]),
+                ("shopify", "store-b", ["--shop-domain", "store-b.example.invalid", "--blog-id", synth_blog_gid(222)]),
                 ("wordpress", "blog-b", ["--site-url", "https://blog-b.example.invalid"]),
             ):
                 p = run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", cmd[0], "--destination", cmd[1], *cmd[2])
@@ -911,7 +918,7 @@ class HumanPickWhyAndReviewGatesTests(unittest.TestCase):
             url = "https://example.invalid/story"
             idea_id = self._seed_one_idea(repo, url=url)
 
-            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "shopify", "--destination", "main", "--shop-domain", "acme.example.invalid", "--blog-id", "gid://shopify/Blog/555").returncode, 0)
+            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "shopify", "--destination", "main", "--shop-domain", "acme.example.invalid", "--blog-id", synth_blog_gid(555)).returncode, 0)
             self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--fit", "strong", "--placement", "intro", "--short-summary", "Summary A", "--text", valid_why_text(url, "Angle A")).returncode, 0)
             # Saving draft before approve-why fails
             df = repo / "draft.json"
@@ -979,7 +986,7 @@ class HumanPickWhyAndReviewGatesTests(unittest.TestCase):
             url = "https://example.invalid/story"
             idea_id = self._seed_one_idea(repo, url=url)
 
-            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "shopify", "--destination", "main", "--shop-domain", "acme.example.invalid", "--blog-id", "gid://shopify/Blog/100").returncode, 0)
+            self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--cms", "shopify", "--destination", "main", "--shop-domain", "acme.example.invalid", "--blog-id", synth_blog_gid(100)).returncode, 0)
             self.assertEqual(run_cli("why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main", "--fit", "strong", "--text", valid_why_text(url)).returncode, 0)
             self.assertEqual(run_cli("approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id, "--destination-key", "shopify:main").returncode, 0)
             df = repo / "d.json"
@@ -994,7 +1001,7 @@ class HumanPickWhyAndReviewGatesTests(unittest.TestCase):
                     slug="acme",
                     idea_id=idea_id,
                     destination_key="shopify:main",
-                    blog_id="gid://shopify/Blog/999",
+                    blog_id=synth_blog_gid(999),
                     approve_publish=True,
                     allow_publish_value="1",
                     shopify_access_token="tok",
@@ -1012,7 +1019,7 @@ class PublisherGateAndContractTests(unittest.TestCase):
         p.write_text(json.dumps([{"_id": 300, "title": "Coffee Science", "link": url}]), encoding="utf-8")
         self.assertEqual(run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(p)).returncode, 0)
 
-        self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--cms", "shopify", "--destination", "store-a", "--shop-domain", "acme.example.invalid", "--blog-id", "gid://shopify/Blog/123").returncode, 0)
+        self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--cms", "shopify", "--destination", "store-a", "--shop-domain", "acme.example.invalid", "--blog-id", synth_blog_gid(123)).returncode, 0)
         self.assertEqual(run_cli("pick", "--business", "acme", "--root", str(repo), "--idea", "rd-300", "--cms", "wordpress", "--destination", "blog-b", "--site-url", "https://blog.example.invalid").returncode, 0)
 
         for key, draft_payload in (
@@ -1120,9 +1127,9 @@ class PublisherGateAndContractTests(unittest.TestCase):
 
     def test_shopify_payload_response_and_redaction_red_controls(self):
         with self.assertRaises(ValueError):
-            build_article_create_payload(blog_id="gid://shopify/Blog/1", title="T", author="A", body="B", is_published=True)
+            build_article_create_payload(blog_id=synth_blog_gid(1), title="T", author="A", body="B", is_published=True)
         with self.assertRaises(ValueError):
-            build_article_create_payload(blog_id="gid://shopify/Blog/1", title="T", author="A", body="B", publish_date="2026-12-31T00:00:00Z")
+            build_article_create_payload(blog_id=synth_blog_gid(1), title="T", author="A", body="B", publish_date="2026-12-31T00:00:00Z")
         with self.assertRaises(ValueError):
             build_article_create_payload(blog_id="not-a-gid", title="T", author="A", body="B")
 
@@ -1131,7 +1138,7 @@ class PublisherGateAndContractTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as ctx:
             create_shopify_draft(
                 shop_domain="acme.example.invalid",
-                blog_id="gid://shopify/Blog/1",
+                blog_id=synth_blog_gid(1),
                 title="T",
                 author="A",
                 body="<p>B</p>",
@@ -1146,7 +1153,7 @@ class PublisherGateAndContractTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             create_shopify_draft(
                 shop_domain="acme.example.invalid",
-                blog_id="gid://shopify/Blog/1",
+                blog_id=synth_blog_gid(1),
                 title="T",
                 author="A",
                 body="<p>B</p>",
@@ -1162,7 +1169,7 @@ class PublisherGateAndContractTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             create_shopify_draft(
                 shop_domain="acme.example.invalid",
-                blog_id="gid://shopify/Blog/1",
+                blog_id=synth_blog_gid(1),
                 title="T",
                 author="A",
                 body="<p>B</p>",
@@ -1234,6 +1241,219 @@ class PublisherGateAndContractTests(unittest.TestCase):
                 allow_publish_value="1",
                 opener=lambda req, timeout=30: FakeHTTPResponse({"id": 42, "status": "publish"}),
             )
+
+
+
+
+class FinalQARegressionTests(unittest.TestCase):
+    def test_html_only_draft_shows_full_body_in_review_md_and_dual_body_is_refused(self):
+        note = {"paragraphs": ["Source context.", "Reader benefit."], "placement": "editors_note"}
+        md, wire = raindrop_ideas.compose_draft_bodies(note, body_html="<p>Full article.</p>")
+        self.assertIn("Full article.", md)
+        self.assertIn("Full article.", wire)
+        self.assertIn("Editor's Note", md)
+        self.assertIn("Editor's Note", wire)
+
+        with self.assertRaises(ValueError):
+            raindrop_ideas.compose_draft_bodies(
+                note,
+                body_markdown="Markdown body.",
+                body_html="<p>Divergent HTML body.</p>",
+            )
+
+    def test_citation_validation_and_rendering_agree_and_placement_is_preserved(self):
+        url = "https://example.invalid/story"
+        bare_paras = raindrop_ideas.validate_why_text(
+            "Source {0}.\n\nReaders benefit.".format(url), url
+        )
+        note = {"paragraphs": bare_paras, "placement": "editors_note"}
+        md, wire = raindrop_ideas.compose_draft_bodies(
+            note, body_markdown="Main text.\n\n" + "\n\n".join(bare_paras)
+        )
+        self.assertIn('href="{0}"'.format(url), wire)
+        self.assertIn("Editor's Note", md)
+        self.assertIn("Editor's Note", wire)
+
+        with self.assertRaises(ValueError):
+            raindrop_ideas.validate_why_text("[Source]({0}.)\n\nReaders benefit.".format(url), url)
+
+    def test_distinct_case_variant_idea_ids_get_distinct_draft_paths_and_validate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo)
+            write_brand_fixture(repo)
+            url = "https://example.invalid/case-story"
+            export_file = repo / "case.json"
+            export_file.write_text(
+                json.dumps([{"_id": "A", "title": "Upper", "url": url}, {"_id": "a", "title": "Lower", "url": url}]),
+                encoding="utf-8",
+            )
+            p = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(export_file))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            ids = json.loads(p.stdout)["added"]
+            self.assertEqual(ids, ["rd-A", "rd-a"])
+
+            p_upper = raindrop_ideas.draft_file_paths(repo, "acme", "rd-A", "wordpress:site")
+            p_lower = raindrop_ideas.draft_file_paths(repo, "acme", "rd-a", "wordpress:site")
+            self.assertNotEqual(p_upper, p_lower)
+
+            for idea_id, title in (("rd-A", "Upper Draft"), ("rd-a", "Lower Draft")):
+                self.assertEqual(
+                    run_cli(
+                        "pick", "--business", "acme", "--root", str(repo), "--idea", idea_id,
+                        "--cms", "wordpress", "--destination", "site", "--site-url", "https://blog.example.invalid",
+                    ).returncode,
+                    0,
+                )
+                why_text = "Source {0} explains this trend.\n\nReaders gain practical value.".format(url)
+                self.assertEqual(
+                    run_cli(
+                        "why", "--business", "acme", "--root", str(repo), "--idea", idea_id,
+                        "--destination-key", "wordpress:site", "--fit", "strong", "--text", why_text,
+                    ).returncode,
+                    0,
+                )
+                self.assertEqual(
+                    run_cli(
+                        "approve-why", "--business", "acme", "--root", str(repo), "--idea", idea_id,
+                        "--destination-key", "wordpress:site",
+                    ).returncode,
+                    0,
+                )
+                df = repo / "draft_{0}.json".format(title.split()[0])
+                df.write_text(json.dumps({"title": title, "body_markdown": "Body for " + title}), encoding="utf-8")
+                self.assertEqual(
+                    run_cli(
+                        "save-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id,
+                        "--destination-key", "wordpress:site", "--draft", str(df),
+                    ).returncode,
+                    0,
+                )
+                self.assertEqual(
+                    run_cli(
+                        "approve-draft", "--business", "acme", "--root", str(repo), "--idea", idea_id,
+                        "--destination-key", "wordpress:site",
+                    ).returncode,
+                    0,
+                )
+
+            for idea_id in ("rd-A", "rd-a"):
+                v = run_cli(
+                    "validate", "--business", "acme", "--root", str(repo), "--idea", idea_id,
+                    "--destination-key", "wordpress:site", "--require-draft",
+                )
+                self.assertEqual(v.returncode, 0, v.stdout + v.stderr)
+
+    def test_refuses_tracked_symlink_leaf_and_preserves_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo, gitignore_text="/brands/\n")
+            write_brand_fixture(repo)
+            blog_path = repo / "brands" / "acme" / "blog"
+            blog_path.mkdir(parents=True, exist_ok=True)
+            private_target = blog_path / "private.json"
+            private_target.write_text("{}", encoding="utf-8")
+            symlink_leaf = blog_path / "backlog.json"
+            os.symlink("private.json", symlink_leaf)
+            subprocess.run(["git", "-C", str(repo), "add", "-f", "brands/acme/blog/backlog.json"], check=True)
+
+            export_file = repo / "in.json"
+            export_file.write_text(
+                json.dumps([{"_id": 901, "title": "Story", "link": "https://example.invalid/s"}]),
+                encoding="utf-8",
+            )
+            proc = run_cli("pull", "--business", "acme", "--root", str(repo), "--input", str(export_file))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("symlink", proc.stderr.lower())
+            self.assertTrue(os.path.islink(symlink_leaf))
+            self.assertEqual(os.readlink(symlink_leaf), "private.json")
+
+    def test_non_draft_status_errors_redact_credentials_both_providers(self):
+        wp_secret = "SYNTHETIC_WP_STATUS_SECRET_777"
+        with self.assertRaises(RuntimeError) as wp_ctx:
+            create_wordpress_draft(
+                site_url="https://example.invalid",
+                title="T",
+                content="C",
+                username="dummy",
+                app_password=wp_secret,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=lambda *args, **kwargs: FakeHTTPResponse({"id": 123, "status": wp_secret}, status=201),
+            )
+        self.assertNotIn(wp_secret, str(wp_ctx.exception))
+
+        sh_secret = "SYNTHETIC_SH_STATUS_SECRET_888"
+        with self.assertRaises(RuntimeError) as sh_ctx:
+            create_shopify_draft(
+                shop_domain="store.example.invalid",
+                blog_id=synth_blog_gid(55),
+                title="T",
+                author="A",
+                body="<p>B</p>",
+                access_token=sh_secret,
+                approve_publish=True,
+                allow_publish_value="1",
+                opener=lambda *args, **kwargs: FakeHTTPResponse(
+                    {"data": {"articleCreate": {"article": {"id": "gid://shopify/Article/1", "isPublished": sh_secret}, "userErrors": []}}},
+                    status=200,
+                ),
+            )
+        self.assertNotIn(sh_secret, str(sh_ctx.exception))
+
+    def test_dual_gate_requires_exact_value_1_rejecting_padded_whitespace(self):
+        self.assertEqual(require_publish_gate(True, "1"), "live_draft")
+        for bad in (" 1 ", "1 ", " 1", "true", ""):
+            with self.assertRaises(PublishGateRefused):
+                require_publish_gate(True, bad)
+
+    def test_concurrent_save_draft_during_publish_sends_validated_snapshot_only(self):
+        from unittest.mock import patch
+
+        real_validate = raindrop_ideas.validate_destination_state
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            PublisherGateAndContractTests()._prepare_approved_both_cms(repo)
+            replacement = repo / "replacement.json"
+            replacement.write_text(
+                json.dumps({"title": "Revised without approval", "body_markdown": "Revised article."}),
+                encoding="utf-8",
+            )
+            replacements = []
+
+            def after_validation(*args, **kwargs):
+                report = real_validate(*args, **kwargs)
+                self.assertTrue(report["ok"], report)
+                other = run_cli(
+                    "save-draft", "--root", str(repo), "--business", "acme",
+                    "--idea", "rd-300", "--destination-key", "wordpress:blog-b",
+                    "--draft", str(replacement),
+                )
+                self.assertEqual(other.returncode, 0, other.stderr)
+                replacements.append(True)
+                return report
+
+            recorder = RecordingOpener(lambda req: FakeHTTPResponse({"id": 42, "status": "draft"}))
+            with patch.object(raindrop_ideas, "validate_destination_state", after_validation):
+                res = raindrop_ideas.publish_destination(
+                    root=repo,
+                    slug="acme",
+                    idea_id="rd-300",
+                    destination_key="wordpress:blog-b",
+                    approve_publish=True,
+                    allow_publish_value="1",
+                    wordpress_username="dummy",
+                    wordpress_app_password="dummy",
+                    opener=recorder,
+                )
+            self.assertEqual(replacements, [True])
+            self.assertEqual([r["body"]["title"] for r in recorder.requests], ["WP Title"])
+            self.assertTrue(res.get("local_state_changed_during_publish"))
+            backlog = json.loads((repo / "brands/acme/blog/backlog.json").read_text(encoding="utf-8"))
+            dest = backlog["ideas"][0]["destinations"]["wordpress:blog-b"]
+            self.assertEqual(dest["draft"]["title"], "Revised without approval")
+            self.assertFalse(dest["draft"]["draft_reviewed"])
+            self.assertEqual(dest["status"], "draft_ready")
 
 
 if __name__ == "__main__":
