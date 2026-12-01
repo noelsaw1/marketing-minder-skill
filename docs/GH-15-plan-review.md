@@ -4,7 +4,7 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-01.
 -->
 
-NEXT: Reviewer
+NEXT: Producer
 STATUS: Open
 ROUND: 1 / 3
 
@@ -87,5 +87,34 @@ ROUND: 1 / 3
 6. The relay ends on **Approved** (Reviewer only). In a manual relay, end each turn by committing just this file; no push. In a driven turn the harness commits.
 
 ## Log
+
+### Round 1 · Reviewer · codex
+
+swept file: yes
+
+**Input boundary.** This paraphrase was written using only the seeded plan as substantive input. The relay file supplied the review procedure.
+
+**What this proposes**
+
+Add an instruction-only Video Review module for a supplied video URL or upload and a request for a review or branded article. Tie content claims to evidence from that exact upload, record the requested model and the input that actually ran, and keep private brand data local. Deliver an attributed review and, when requested and supported, a draft article with a title, body, excerpt, and primary video link.
+
+**How the existing system works, per this document**
+
+The Manager uses the brand file's Site field to select a business, owns the private brand file, and routes requests to modules. Raindrop starts from bookmarks, checks site relevance and public provenance, and prepares original editorial copy. Its optional CMS writer belongs to the bookmark workflow.
+
+**Technical assessment (source-backed).** I read the Manager, README and Raindrop instructions in this checkout. The available graph generation (2026-11-15) represents a different checkout and reports missing freshness for the seeded plan and Raindrop skill. The citations below come from the relay checkout.
+
+- [Pass] Brand selection and draft-only delivery fit the existing module boundary. The Manager matches the requested business on `Site:` and keeps brand files private (`skills/marketing-manager/SKILL.md:8–14`); its module list and the README are the discovery surfaces (`skills/marketing-manager/SKILL.md:119–130`, `README.md:11–23`). The plan uses a direct video entry and keeps brand context local (`.relay-artifacts/GH-15-video-review-plan.md:9,13–15,20`). Raindrop's exact-source and brand-voice conventions are relevant (`integrations/raindrop/SKILL.md:60–63`); its bookmark intake and CMS commands remain outside this path (`integrations/raindrop/SKILL.md:20–27,108–120`; plan lines 9 and 15).
+- [Pass] The hosted-video workflow separates official metadata, A/V and upload-matched transcript evidence. It requires a record of partial coverage, timecodes from timed evidence, actual model/input disclosure, and a stop on the failed route without silent substitution. It requires corroboration for publishable facts, attribution for presenter claims, and review-only or draft delivery according to the request (`.relay-artifacts/GH-15-video-review-plan.md:14–15`).
+- [Blocker] Define exact provenance for a supplied file with no public counterpart. **Observed input:** The accepted input is a URL **or upload** (`.relay-artifacts/GH-15-video-review-plan.md:9`), but lines 14–15 require official title/uploader, a public uploader and a primary video link for article delivery. A supplied `bench-test.mp4` with readable A/V and no public URL or uploader metadata satisfies the first input contract and cannot satisfy the latter fields. **Affected scope:** A user-supplied file with accessible A/V and no verified public posting, when the user asks for a review or draft. **Fix:** Identify the supplied file as the evidence source, label title/uploader/rights as unknown where unverified, and make the primary link conditional on a verified public URL. Apply the existing transfer-authorization check to any external evaluation of the file. **Falsifier:** Specify a file-only fixture with no URL or uploader metadata. It can yield a review supported by its own A/V, or the requested draft with the unavailable public fields disclosed, without inventing a match or sending the file without authorization.
+- [Should] Make the synthetic smokes distinguish claims with different evidence and exercise wrong-ID rejection on its own. **Observed input:** Plan line 15 requires corroboration or attribution, while line 20 asks only for “an independent authority” and “attributed claims,” with no expected contrast between a corroborated fact and a presenter-only claim. Plan line 14 requires both a nonempty and matching transcript, while line 21 permits an empty **or** different-upload transcript. An empty-only negative can pass a route that accepts any nonempty transcript. **Affected scope:** Acceptance observations for claims with different support and for a nonempty transcript tied to a different upload. **Fix:** In the positive fixture, give the matching transcript two distinct claims, corroborate just one, and assert that only that claim may appear as an established fact. Retain the existing untimed, text-only and private-brand expectations and check the model-call payload against a unique synthetic brand marker. Split the negative into a same-ID empty case and a different-ID nonempty case, using similar titles and a distinctive false detail in the latter. **Falsifier:** The same-ID nonempty fixture yields the attributed review and requested draft, the uncorroborated detail remains attributed or omitted, and both negative cases yield a specific evidence gap with no content review or draft. The wrong-upload detail and private brand marker are absent from their prohibited destinations.
+- [Pass] A feature-specific static red control is meaningful. I ran `( test -f skills/video-review/SKILL.md && grep -Fq 'skills/video-review/SKILL.md' skills/marketing-manager/SKILL.md && grep -Fq '](skills/video-review/SKILL.md)' README.md )` in the relay checkout. Predicate exit **1**; path inspection printed `missing skills/video-review/SKILL.md` and `present integrations/raindrop/SKILL.md`. The existing Raindrop route remains visible at `skills/marketing-manager/SKILL.md:130` and `README.md:23`. Use this same feature-specific predicate on the unchanged base and proposed checkout (plan lines 13 and 21). Generic link checks can accept the current route list because the missing module has no link yet. The predicate tests discoverability; the separate agent smoke must establish behavior.
+- [Unverified — needs clone run] The planned helper suite, frontmatter/diff checks and agent smokes are implementation acceptance work (`.relay-artifacts/GH-15-video-review-plan.md:19–21`). The relay has no reviewer phase-gate command. The README limits the helper suite to Python helpers (`README.md:115–117`).
+
+I swept the entire seeded plan and found no additional pre-existing defects in the reviewed workflow instructions that affect this change.
+
+VERDICT: FAIL
+
+Basis: The instruction contract needs a defined path for a supplied file without public metadata. The synthetic acceptance cases also need observable outcomes for corroboration versus attribution and for a nonempty wrong-upload transcript.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
