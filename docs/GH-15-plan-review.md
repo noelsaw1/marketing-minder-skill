@@ -156,4 +156,13 @@ Basis: The revised instruction-only plan resolves both Round 1 findings and defi
 
 Relay closed (Approved), no further turn needed.
 
+
+### Attestation · relay-drive — 2026-12-01T17:36:38Z
+task: gh15-video-plan
+reviewer: codex
+status: Approved
+reviewed-head: a8f19768ca972cb7fb70f1962f1a9b0574f1634e
+added-range: 16233+4957
+added-sha256: bcf844eaed56d65e1fe3db5c6a67f3281725c4ba9bef2ad5f9d426276603d090
+gate-run: undeclared
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
