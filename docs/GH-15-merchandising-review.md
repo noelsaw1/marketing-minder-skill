@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-01.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Approved
 ROUND: 1 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -87,5 +87,18 @@ ROUND: 1 / 3
 6. The relay ends on **Approved** (Reviewer only). In a manual relay, end each turn by committing just this file; no push. In a driven turn the harness commits.
 
 ## Log
+
+### Reviewer · Round 1
+
+swept file: yes
+
+VERDICT: PASS
+
+Basis: The byte-checked comparison with prior PR head `7209f87` shows that `dc5a611` adds only the merchandising section to the Video Review skill (`.relay-artifacts/SKILL.md:23–29`). I found no pre-existing defects in the full-file sweep (`.relay-artifacts/SKILL.md:1–20`). Approval is based on the instruction text and its referenced storefront rules.
+
+- [Pass] Reviewed the exact seeded revision. The read-only `python3 - <task-clone-path> <7209f87 skill text>` probe used `zlib` to read the local commit and tree objects, `hashlib` to check the baseline and seeded blob IDs, and `difflib.unified_diff` to compare the contents. Exit `0` reported `dc5a611 parent 7209f87; baseline blob 9a55d17; seeded and worktree skill match commit blob c5f2610`. The only hunk was `@@ -18,3 +18,12 @@`, with all additions after the existing draft-delivery instruction (`.relay-artifacts/SKILL.md:20`). `cmp -s skills/video-review/SKILL.md .relay-artifacts/SKILL.md && shasum -a 256 .relay-artifacts/SKILL.md` exited `0` and printed `5f18959e7ddb3f9e786eaddc08880bc9cd5c9b31aadcf826a08bb7e5af6ac472  .relay-artifacts/SKILL.md`.
+- [Pass] The draft first resolves the brand by its `Site:` and uses the existing private catalog locally for candidate discovery. The selected store's signed-out public pages supply verification (`.relay-artifacts/SKILL.md:17,27`; `skills/marketing-manager/SKILL.md:12,14,22,26,204`).
+- [Pass] The default applies to branded e-commerce articles, skips review-only requests and opt-outs, and favors exact matches and useful, currently purchasable products. The short end section is omitted without a verified match. Prices and fulfillment or availability promises remain bounded by the evidence (`.relay-artifacts/SKILL.md:25–29`).
+- [Pass] The referenced storefront rules stop verification across the site on a 429, 403, CAPTCHA, login wall or block page. Material gaps go separately to the editor. The workflow keeps the catalog, brand files and publishing destinations read-only (`skills/marketing-manager/SKILL.md:47`; `.relay-artifacts/SKILL.md:20,27,29`).
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
