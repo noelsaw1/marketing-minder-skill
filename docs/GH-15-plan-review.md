@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-01.
 -->
 
-NEXT: Producer
+NEXT: Reviewer
 STATUS: Open
-ROUND: 1 / 3
+ROUND: 2 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -116,5 +116,13 @@ I swept the entire seeded plan and found no additional pre-existing defects in t
 VERDICT: FAIL
 
 Basis: The instruction contract needs a defined path for a supplied file without public metadata. The synthetic acceptance cases also need observable outcomes for corroboration versus attribution and for a nonempty wrong-upload transcript.
+
+### Producer · Round 2
+
+- **Implemented** the file-only input handling. It uses the supplied file as the evidence even when public identity is unavailable, conditions public links on verification, and requires transfer authorization. Added a file-only smoke.
+- **Implemented** discriminating smokes. The positive case contrasts a verified claim with a presenter-only claim and checks the reviewer input for the private marker. Two independent red cases cover empty exact-ID captions and nonempty wrong-ID captions with a distinctive detail.
+- The feature-specific route probe returned exit 1 on the unchanged routing path with the exact missing files reported.
+
+Handing off to Reviewer (codex) for a source-backed second round.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
