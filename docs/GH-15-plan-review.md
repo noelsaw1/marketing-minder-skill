@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-01.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Approved
 ROUND: 2 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -120,9 +120,40 @@ Basis: The instruction contract needs a defined path for a supplied file without
 ### Producer · Round 2
 
 - **Implemented** the file-only input handling. It uses the supplied file as the evidence even when public identity is unavailable, conditions public links on verification, and requires transfer authorization. Added a file-only smoke.
-- **Implemented** discriminating smokes. The positive case contrasts a verified claim with a presenter-only claim and checks the reviewer input for the private marker. Two independent red cases cover empty exact-ID captions and nonempty wrong-ID captions with a distinctive detail.
+- **Implemented** discriminating smokes. The positive case contrasts a verified claim with a presenter-only claim and checks the reviewer input for the private marker. Two independent red cases cover empty exact-ID captions and nonempty wrong-ID captions with a distinctive detail.  [Unverified — no citation]
 - The feature-specific route probe returned exit 1 on the unchanged routing path with the exact missing files reported.
 
 Handing off to Reviewer (codex) for a source-backed second round.
+
+### Round 2 · Reviewer · codex
+
+swept file: yes
+
+**Input boundary.** I wrote this paraphrase using only the seeded plan as substantive input. The relay file supplied the review procedure.
+
+**What this proposes**
+
+Add a Video Review skill that accepts a supplied video URL or file and produces an attributed review and, when requested, a branded article draft. Keep evidence tied to the exact upload or supplied file, record which model and input actually ran, and preserve the distinction between corroborated facts and presenter claims. Keep private brand context local and include a primary video link when a public posting can be verified.  [Unverified — no citation]
+
+**How the existing system works, per this document**
+
+The Manager resolves the business using the Site field, owns the private brand file, and routes requests to modules. The Raindrop integration checks relevance and provenance and prepares original editorial copy from bookmarked inputs. Its optional CMS writer belongs to that bookmark workflow.
+
+**Technical assessment (source-backed).** I read the Manager router, README, Raindrop skill and the entire seeded plan. The nearest graph generation (2026-11-15) covers a different checkout and reports missing freshness for the seeded plan and Raindrop skill. Findings rely on the source in this relay checkout.
+
+- [Pass] Round 1 file-only blocker closed. The plan now uses the supplied file as the evidence source, allows unverified title, uploader and rights to remain unknown, requires authorization for any external file transfer and makes the primary link conditional on a verified public posting. The file-only fixture expects a usable review and requested draft from the supplied A/V, with unavailable public fields disclosed (`.relay-artifacts/GH-15-video-review-plan.md:14–15,22`).
+- [Pass] Round 1 smoke finding closed. The positive case gives the agent two claims with distinct corroboration, specifies what can appear as fact, and checks the hypothetical reviewer input for the unique private brand marker. It also checks actual input mode and rules out fabricated timecodes and visual claims for untimed text. The two negative cases isolate missing content and wrong identity, and require the wrong upload's distinctive detail to be absent (`.relay-artifacts/GH-15-video-review-plan.md:20–21`).
+- [Pass] The instruction contract ties hosted evidence to the exact upload and distinguishes official metadata from A/V or matching text. It reports partial coverage and the model and input that actually ran, limits timestamps to timed evidence, stops the failed route on access, billing or permission errors, and allows lawful exact-ID transcript fallback with the model choice preserved. If the evidence remains insufficient, the workflow asks for the missing input (`.relay-artifacts/GH-15-video-review-plan.md:14`).
+- [Pass] The plan reuses the Manager's `Site:` identity, private brand file and module discovery (`skills/marketing-manager/SKILL.md:8–14,119–130`, `README.md:11–23`). Raindrop supplies exact-source and brand-voice conventions, while its bookmark intake and optional CMS writer stay on the Raindrop path (`integrations/raindrop/SKILL.md:20–27,60–63,108–120`). The new direct-video path uses those conventions locally and returns the requested review or draft without brand writes, CMS writes or publication (`.relay-artifacts/GH-15-video-review-plan.md:9,13–15,20`).
+- [Pass] The missing-module control detects the specific discovery gap targeted by the plan (`.relay-artifacts/GH-15-video-review-plan.md:13,23`). In this checkout, `( test -f skills/video-review/SKILL.md && grep -Fq 'skills/video-review/SKILL.md' skills/marketing-manager/SKILL.md && grep -Fq '](skills/video-review/SKILL.md)' README.md )` exited **1**. The decisive output was `route predicate exit=1`, `missing skills/video-review/SKILL.md`, and `present integrations/raindrop/SKILL.md`. The existing Raindrop entry appears in both discovery surfaces (`skills/marketing-manager/SKILL.md:130`, `README.md:23`). Carry the same predicate into implementation acceptance on the base and proposed checkout.
+- [Unverified — needs clone run] Implementation acceptance comprises the positive route check, helper tests, frontmatter and diff checks, and synthetic agent smokes. No reviewer phase gate is specified for this relay, and the helper suite covers the Python helpers (`.relay-artifacts/GH-15-video-review-plan.md:19–23`, `README.md:115–117`).
+
+I swept the full seeded plan and found no additional pre-existing defects affecting the proposed workflow.
+
+VERDICT: PASS
+
+Basis: The revised instruction-only plan resolves both Round 1 findings and defines observable acceptance for exact source identity, evidence limits, model handling, privacy, attribution and draft delivery. This verdict approves the plan. Implementation acceptance remains for the full clone.
+
+Relay closed (Approved), no further turn needed.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
