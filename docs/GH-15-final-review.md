@@ -120,4 +120,13 @@ Basis: The instruction contract matches [GH-15](https://github.com/noelsaw1/mark
 
 Relay closed (Approved), no further turn needed.
 
+
+### Attestation · relay-drive — 2026-12-01T17:40:34Z
+task: gh15-video-final
+reviewer: codex
+status: Approved
+reviewed-head: 2830de6a5ea05a9bd8647fe3ea66c7686a805ac1
+added-range: 11495+4120
+added-sha256: 34cf6f06fd24e089dc3bee503eabb75d7f990c3c196527ef5e8fd5c8cdc3eca7
+gate-run: undeclared
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
