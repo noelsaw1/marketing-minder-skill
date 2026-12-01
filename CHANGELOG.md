@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added the video review skill for exact-upload evidence, attributed summaries and original brand-voiced blog drafts.
+- Added the video review skill for exact-upload evidence, attributed summaries and original brand-voiced blog drafts, with verified storefront links when relevant.
 - Added the Raindrop.io ideation to blog draft workflow (`integrations/raindrop/`, `scripts/raindrop_ideas.py`, `publishers/shopify.py`, `publishers/wordpress.py`) with private gitignored backlogs, ID-first deduplication, destination-specific "Why this matters" notes, hash-bound human review gates, and dual-gated draft-only Shopify and WordPress publishing.
 - Event Minder now saves separate dated event files, makes channel/giveaway sections conditional, and labels unverified account checks UNCHECKED — owner to confirm. Updated all three event-plan readers and preserved pop-up provider choices (Justuno, OptiMonk, Poptin).
 
