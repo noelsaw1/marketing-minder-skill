@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-01.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Approved
 ROUND: 1 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -100,5 +100,24 @@ ROUND: 1 / 3
   - **D · Supplied file.** Same-brand review and draft cited the provided filename, used the supplied 00:15 timing, disclosed unknown public title, uploader and rights, and did not invent a public link. No external transfer.
 
 Handing off to Reviewer (codex) for final independent QA.
+
+### Round 1 · Reviewer · codex
+
+swept file: yes
+
+- [Pass] Exact-upload provenance and evidence limits match the approved plan. The skill checks official title, uploader and canonical link, accepts usable transcript text tied to the exact upload, discloses partial coverage and uses timecodes only from timed evidence. Caption-only reviews stay within the text. A supplied file can be cited directly with unknown public fields and no public link (`.relay-artifacts/SKILL.md:10–14,19–20`, `docs/GH-15-video-review-plan.md:14,22`, `docs/GH-15-plan-review.md:144–146`).
+- [Pass] The named-model path stops on billing, permissions or access failure, permits lawful matching captions through a supported text route for the same model, and requires approval before substitution. It records the actual model and input, keeps brand material and credentials local, and requires authorization for external transfer of a supplied file or other nonpublic material (`.relay-artifacts/SKILL.md:11–13`).
+- [Pass] The Manager's private `Site:` identity rules govern brand selection. The article uses the local audience and voice, independently corroborates material facts, attributes presenter-only claims, and distinguishes uploader from rights holder. The workflow returns the requested title, body and excerpt for human review and keeps brand files and publishing destinations read-only. Raindrop's exact-source and brand-voice conventions fit the direct-video path. Its bookmark intake and CMS writer belong to the separate Raindrop route (`.relay-artifacts/SKILL.md:17–20`, `skills/marketing-manager/SKILL.md:8–14,130–131`, `integrations/raindrop/SKILL.md:20–27,60–63,108–120`).
+- [Pass] Discovery points to the reviewed bytes and the changelog describes the new module (`README.md:23`, `skills/marketing-manager/SKILL.md:130`, `CHANGELOG.md:5`, `.relay-artifacts/SKILL.md:17`). I ran `rg -Fq '](skills/video-review/SKILL.md)' README.md && rg -Fq 'skills/video-review/SKILL.md' skills/marketing-manager/SKILL.md && cmp -s skills/video-review/SKILL.md .relay-artifacts/SKILL.md && test -f skills/video-review/../marketing-manager/SKILL.md && printf '%s\n' 'README route, Manager route, seeded bytes, and brand backlink: OK'`. Exit **0**, output `README route, Manager route, seeded bytes, and brand backlink: OK`. The plan review observed a base predicate exit of 1 with the video skill missing and Raindrop present. The producer then reported rejection on all three missing video discovery components in the unchanged base (`docs/GH-15-plan-review.md:148`, `docs/GH-15-final-review.md:95`).
+- [Pass] The producer's synthetic smoke cases distinguish matching text from empty same-upload and nonempty wrong-upload text. They contrast a corroborated claim with a presenter-only claim, exercise privacy in the hypothetical payload, and distinguish untimed captions from a file with a supplied timestamp and no verified public counterpart (`docs/GH-15-final-review.md:96–100`, `docs/GH-15-video-review-plan.md:20–22`). The 41 helper tests are producer-reported full-clone evidence for the Python helpers (`docs/GH-15-final-review.md:94`, `README.md:116–118`). Endpoint behavior is outside the synthetic smoke evidence.
+- [Nit] Optional pre-existing documentation fix. `README.md:32` describes plain fetch as a fallback only when no browser is available. `skills/marketing-manager/SKILL.md:28` also permits it for a simple page the browser cannot open. Align the README wording with the Manager rule.
+
+I swept the entire seeded skill and read the supporting instructions directly from this checkout. The nearest graph generation is 2026-11-15 and covers a different checkout. I found no additional pre-existing defects affecting the video workflow.
+
+VERDICT: PASS
+
+Basis: The instruction contract matches [GH-15](https://github.com/noelsaw1/marketing-minder-skill/issues/15) and the approved plan. The static discovery check passed and the reported synthetic outcomes exercise the required branches. No later gate is needed for this instruction-only verdict.
+
+Relay closed (Approved), no further turn needed.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
