@@ -101,4 +101,13 @@ Basis: The byte-checked comparison with prior PR head `7209f87` shows that `dc5a
 - [Pass] The default applies to branded e-commerce articles, skips review-only requests and opt-outs, and favors exact matches and useful, currently purchasable products. The short end section is omitted without a verified match. Prices and fulfillment or availability promises remain bounded by the evidence (`.relay-artifacts/SKILL.md:25–29`).
 - [Pass] The referenced storefront rules stop verification across the site on a 429, 403, CAPTCHA, login wall or block page. Material gaps go separately to the editor. The workflow keeps the catalog, brand files and publishing destinations read-only (`skills/marketing-manager/SKILL.md:47`; `.relay-artifacts/SKILL.md:20,27,29`).
 
+
+### Attestation · relay-drive — 2026-12-01T18:09:57Z
+task: gh15-merch-final
+reviewer: codex
+status: Approved
+reviewed-head: a10dbc91afaddba8d5336c7bc865b143e41f884d
+added-range: 8662+2140
+added-sha256: 0a8a418a024e36e6d0e795845f5cb3eb9fa644b175475dc15246058204fbcbbc
+gate-run: undeclared
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
