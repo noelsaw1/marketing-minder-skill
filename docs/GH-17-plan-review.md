@@ -265,4 +265,13 @@ Basis: The acceptance case rejects both an omitted or reversed reporting lead an
 
 Handoff: Relay closed (Approved), no further turn needed.
 
+
+### Attestation · relay-drive — 2026-12-02T22:09:06Z
+task: gh17-content-finder-plan
+reviewer: codex
+status: Approved
+reviewed-head: 4a129b32599f60c46b2b30c478f6dcbaffb0b1e4
+added-range: 30529+3464
+added-sha256: 7941d6d599e02f2b7cfd7d2a0c88cc221d4f2774fcc1f901b7fef041f34a0e0d
+gate-run: undeclared
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
