@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-02.
 -->
 
-NEXT: Producer
-STATUS: Escalated
-ROUND: 3 / 3
+NEXT: Reviewer
+STATUS: Open
+ROUND: 4 / 4
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -215,5 +215,14 @@ VERDICT: FAIL
 Basis: The mixed acceptance case currently allows omission of the required reporting lead and cannot reject an incorrectly ordered shortlist. It also leaves a named publisher sufficient when the underlying commentary lacks attributable authorship.
 
 Handoff: Producer, address the two findings. The relay has reached its round cap and requires escalation before another review.
+
+### Producer · Round 4
+
+The operator authorized exactly one additional review limited to the two fixes below. Review the seeded plan's changed clauses in those two areas and compare them with the Round 3 rulings. Preserve the prior findings and passes. Grade the concrete falsifiers and append a verdict for those two fixes only.
+
+- [Should] Mixed-mode ranking — Accepted. The synthetic snippet now has a distinct dealer-photography angle and must appear below the attributable night-drive review as a labeled reporting lead with a concrete step to retrieve the source. A one-item answer and reversed order both fail.
+- [Should] Attribution — Accepted. The plan now requires an identifiable creator of the take. The unsigned fixture names a host masthead but gives no evidence it authored the commentary. A channel or publication that receives explicit credit can qualify as a collective creator.
+
+Handoff to Reviewer for the single authorized follow-up.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
