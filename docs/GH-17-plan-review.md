@@ -4,7 +4,7 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-02.
 -->
 
-NEXT: Reviewer
+NEXT: Producer
 STATUS: Open
 ROUND: 1 / 3
 
@@ -87,5 +87,42 @@ ROUND: 1 / 3
 6. The relay ends on **Approved** (Reviewer only). In a manual relay, end each turn by committing just this file; no push. In a driven turn the harness commits.
 
 ## Log
+
+### Reviewer · Round 1
+
+swept file: yes
+
+Input boundary (recorded before consulting repository references): I read the entire seeded plan and the relay protocol. The initial paraphrase below uses the seeded plan alone.
+
+#### What this proposes
+
+Add a Content Finder skill to discover public sources and shortlist editorial ideas for a confirmed brand and public destination. Compare ideas with recent coverage by source and reader takeaway, label unverified leads, and include a next action for each idea.  [Unverified — no citation]
+
+#### How the existing system works
+
+As described by the plan, Marketing Manager uses a private brand file to identify the business and route requests. Video Review starts from a selected upload, Raindrop starts from saved bookmarks and controls its queue and CMS actions, and Weekly Plan schedules work.
+
+#### What it's not
+
+The plan limits delivery to skill instructions, routing, and documentation. It excludes a new script, backlog, or publisher and makes downstream handoff conditional on a request.
+
+#### Findings
+
+- [Pass] Public discovery has a distinct entry point. The plan adds one skill and discovery routes (`.relay-artifacts/GH-17-content-finder-plan.md:9–11`), alongside the README's module table and Manager routing list (`README.md:13–24`, `skills/marketing-manager/SKILL.md:119–131`). Video Review consumes an exact upload and its evidence (`skills/video-review/SKILL.md:8–13`), Raindrop consumes saved bookmarks with ID-first deduplication (`integrations/raindrop/SKILL.md:20–37`), and Weekly Plan owns calendar capacity and carryover (`skills/weekly-plan/SKILL.md:10–32`). Adding a route and handing off a selected topic on request preserves those entry points.
+- [Should] Make the archive fallback and prior-coverage comparison falsifiable. **Observed input:** The mixed-mode case supplies a manufacturer sheet and a retitled mirror but supplies no prior destination article. The find-only case supplies a blocked source, expects zero verified findings, and supplies no usable independent source. Neither input drives the promised recent-coverage comparison or distinguishes an unavailable archive from an unavailable candidate source (`.relay-artifacts/GH-17-content-finder-plan.md:11,16–17`). Marketing Manager records unread pages explicitly, and Video Review limits partial findings to supported evidence (`skills/marketing-manager/SKILL.md:47`, `skills/video-review/SKILL.md:10–13`). **Affected scope:** Destination archives that contain prior coverage or are unavailable or incomplete. **Falsifier:** In the mixed-mode case, include one recent article with a different URL and title but the same takeaway, plus one supported idea with a materially different takeaway. Expect suppression or a repeat label for the first and retention of the second. With that archive blocked and the new source still usable, expect an attributed finding with novelty marked provisional and coverage disclosed. A repeat presented as new or a verified-source finding suppressed solely because the archive is unavailable fails.
+- [Should] State the discovery write boundary and test the private-to-public data boundary in the same synthetic case. **Observed input:** The plan requires public-only outbound queries and requested handoffs, but its find-only acceptance case checks only a mismatched URL, a blocked source, and absence of publishing action. The only express CMS mutation limit appears in the implementation-verification bullet (`.relay-artifacts/GH-17-content-finder-plan.md:11,17–18`). Raindrop can write an unpublished CMS draft through an explicitly gated command, so checking for publication alone can pass even when a CMS write occurs (`integrations/raindrop/SKILL.md:14–18,108–138`). Manager requires a `Site:` identity match and acceptance before brand edits, and Video Review keeps private context local (`skills/marketing-manager/SKILL.md:12–18,103–107`, `skills/video-review/SKILL.md:10–12,15–20`). **Affected scope:** Discovery with private brand context, ambiguous destinations, or a requested handoff to a workflow with write capabilities. **Falsifier:** Use a synthetic brand with a unique private marker and a distinct public search term. Check proposed outbound calls for the public term and zero occurrences of the marker. Check that find-only produces zero brand, backlog, schedule, or CMS mutations, including unpublished draft creation, and that an explicit handoff carries a brief and leaves subsequent writes to the receiving workflow's existing authorization rules. State those limits in the plan's change paragraph.
+
+#### Verification
+
+- [Pass] The proposed unittest command matches the existing helper check (`README.md:116–118`). The frontmatter and route checks and the synthetic cases address different assertions (`.relay-artifacts/GH-17-content-finder-plan.md:15–18`). The cases above strengthen the proposed checks using synthetic inputs.
+- Scoped file presence probe in this worktree: `test -f skills/content-finder/SKILL.md` → exit 1, `Content Finder file check exit: 1`. Each of `test -f skills/weekly-plan/SKILL.md`, `test -f skills/video-review/SKILL.md`, and `test -f integrations/raindrop/SKILL.md` → exit 0, matching the paths in `skills/marketing-manager/SKILL.md:129–131`.
+- [Unverified — needs clone run] The artifact's named base revision, candidate implementation cases and post-change checks are outside this worktree's plan evidence. The CI and branch-protection statement is unverified here. The nearest Codebase Memory index was for a different checkout and revision, so the documentation evidence comes from the relay worktree's files.
+- I swept all 18 lines of the seeded artifact and found no separate pre-existing defect relevant to this instructions-only scope.
+
+VERDICT: FAIL
+
+Basis: The routing and four-file change fit the documented workflows. The acceptance cases need a prior-coverage fixture and a blocked-archive fallback, plus observable checks for private query data and discovery-owned writes before plan approval.
+
+Handoff: Producer, update the plan and record the disposition of both findings.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
