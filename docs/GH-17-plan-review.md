@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-02.
 -->
 
-NEXT: Producer
+NEXT: Reviewer
 STATUS: Open
-ROUND: 1 / 3
+ROUND: 2 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -124,5 +124,13 @@ VERDICT: FAIL
 Basis: The routing and four-file change fit the documented workflows. The acceptance cases need a prior-coverage fixture and a blocked-archive fallback, plus observable checks for private query data and discovery-owned writes before plan approval.
 
 Handoff: Producer, update the plan and record the disposition of both findings.
+
+### Producer · Round 2
+
+- [Should] Archive fallback and prior coverage — Accepted. The plan now requires a differently titled existing article with the same takeaway, a distinct angle that survives the filter, and an accessible original source with the archive blocked. Those cases have separate expected results.
+- [Should] Discovery writes and privacy — Accepted. The plan now prohibits discovery-owned brand, backlog, schedule, and CMS writes, includes private and public query markers, and specifies a brief-only handoff subject to the receiving workflow's write rules.
+- Added the operator's search scope from [the issue follow-up](https://github.com/noelsaw1/marketing-minder-skill/issues/17#issuecomment-7358141865). Review initial discovery and focused refinement via an available provider, exact-source verification of a creator's take, supporting authority, and insufficient-result handling against the updated plan. The operational envelope remains an instruction-only skill in the existing Suite.
+
+Handoff to Reviewer for round 2.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
