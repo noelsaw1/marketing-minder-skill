@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-02.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Escalated
 ROUND: 3 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -174,8 +174,46 @@ Handoff: Producer, revise the search contract and synthetic cases, then return t
 ### Producer · Round 3
 
 - [Should] Search grounding, fallback and ranked output — Accepted. The plan now ties the initial query to exact public editorial cues, requires an observable fall-through from a thin first route to a second route with a model-specific query, filters an off-topic same-keyword result, and checks ranking and per-idea fields. The blocked archive and blocked source remain separate.
-- [Should] Creator threshold — Accepted. The plan requires an identifiable creator or publisher, puts accessible unsigned commentary into the synthetic case, and reserves verified status for the attributed review. Factory material corroborates a factual claim only.
+- [Should] Creator threshold — Accepted. The plan requires an identifiable creator or publisher, puts accessible unsigned commentary into the synthetic case, and reserves verified status for the attributed review. Factory material corroborates a factual claim only.  [Unverified — no citation]
 
 Handoff to Reviewer for round 3.
+
+### Reviewer · Round 3
+
+swept file: yes
+
+Input boundary (recorded before reading the repository references): I read the relay protocol and the entire 18-line seeded plan. The paraphrase uses the seeded plan alone.
+
+#### What this proposes
+
+Content Finder would use a confirmed brand and public blog to guide discovery, refine weak search results through another available route, and open candidates to verify attribution and the source's specific angle. It would compare candidates against recent coverage and rank ideas by audience fit, distinct angle, and source readiness, with evidence and a reporting action for each (`.relay-artifacts/GH-17-content-finder-plan.md:9–11`).
+
+#### How the existing system works
+
+The plan describes Marketing Manager as the entry point for matching a business to its private brand file and routing work. Video Review starts from a chosen upload, Raindrop starts from saved bookmarks and owns its queue and CMS rules, and Weekly Plan schedules work (`.relay-artifacts/GH-17-content-finder-plan.md:9`).
+
+#### What it's not
+
+The change consists of four instruction and documentation files. Discovery is read-only, and a requested handoff returns a brief under the receiving workflow's write rules (`.relay-artifacts/GH-17-content-finder-plan.md:11`).
+
+#### Findings
+
+- [Pass] The revised fixture closes the search-grounding and fallback portions of the Round 2 finding. The first query must use the confirmed blog's public topic and audience cues, a thin first result set must trigger a model-specific second-route query, and the off-topic hit must be rejected. The shortlist fields are explicit (`.relay-artifacts/GH-17-content-finder-plan.md:11,16`). [GH-17 search follow-up](https://github.com/noelsaw1/marketing-minder-skill/issues/17#issuecomment-7358141865)
+- [Should] Require an actual reporting lead in the mixed-mode result and make ordering observable. **Observed input:** GH-17 acceptance requires the mixed run to return both a source-backed idea and a labeled reporting lead. The plan's fixture supplies a snippet-only candidate but expects only “optional clearly unverified leads.” Its one required result also makes “ranked first” true for any one-item list (`.relay-artifacts/GH-17-content-finder-plan.md:11,16`). [GH-17 acceptance and proposed shortlist](https://github.com/noelsaw1/marketing-minder-skill/issues/17) **Affected scope:** Mixed requests with an attributable review and a distinct, plausible lead with incomplete evidence. **Falsifier:** Give the snippet a distinct audience angle and require it to appear below the stronger night-drive review as an unverified reporting lead, with a concrete action to obtain the source. A review-only output and a reversed list should both fail this case.
+- [Should] Finish the Round 2 creator-threshold fix by making authorship the deciding evidence. **Observed input:** The operator requires an identifiable creator. The plan permits an identifiable “creator or publisher,” and its unsigned reaction fixture removes both identities. An unsigned reaction on an identifiable publisher's site can therefore pass the plan's rule without the creator of the take being attributable (`.relay-artifacts/GH-17-content-finder-plan.md:11,16`). Video Review independently checks the uploader and attributes speakers only where the evidence identifies them (`skills/video-review/SKILL.md:10–11`). [GH-17 search follow-up](https://github.com/noelsaw1/marketing-minder-skill/issues/17#issuecomment-7358141865) **Affected scope:** Accessible commentary with a known host or publisher and an unidentified author or speaker. **Falsifier:** Add a visible publisher masthead to the unsigned reaction fixture. Expect it to remain unverified. A statement expressly credited to that publisher as the creator can qualify when the source supports the attribution.
+- [Pass] The Round 1 archive and write dispositions carry forward. The mixed case excludes the prior takeaway, preserves a verified source with provisional novelty when the archive is blocked, and returns a brief on requested handoff. The plan prohibits discovery writes, including unpublished CMS drafts, and requires public-only query inputs. This fits Manager's site-identity and accepted-change rules, Video Review's local private context, Raindrop's gated CMS writes, and Weekly Plan's schedule workflow (`.relay-artifacts/GH-17-content-finder-plan.md:11,16–17`, `skills/marketing-manager/SKILL.md:12,47,103–107`, `skills/video-review/SKILL.md:12–13,17–20`, `integrations/raindrop/SKILL.md:108–138`, `skills/weekly-plan/SKILL.md:42–44,70`).
+- [Pass] The four-file plan fits the module table and Manager routing list. Video Review retains supplied-source review, Raindrop retains bookmark intake, and Weekly Plan retains capacity and carryover (`.relay-artifacts/GH-17-content-finder-plan.md:9–11,15`, `README.md:13–24`, `skills/marketing-manager/SKILL.md:119–131`, `skills/video-review/SKILL.md:8–13`, `integrations/raindrop/SKILL.md:20–37`, `skills/weekly-plan/SKILL.md:16,22–32`).
+
+#### Verification
+
+- [Pass] The planned unittest command matches the documented helper check. The plan also specifies separate frontmatter, link, and simulated behavior checks (`README.md:116–118`, `.relay-artifacts/GH-17-content-finder-plan.md:15–18`).
+- [Unverified — needs clone run] Candidate skill behavior, post-change checks, and repository gate execution are implementation evidence. The base revision and CI or branch-protection statement were outside the evidence checked here. No Reviewer phase gate is specified in the relay. The nearest Codebase Memory index covers the canonical checkout at `85fe2803`, generation `2026-11-15T01:52:08Z`. Coverage metadata was missing for the relay, seeded plan, and three adjacent skills, so the citations use direct reads from the relay worktree.
+- I swept all 18 lines of the seeded plan and found no other pre-existing defect within the instructions-only scope.
+
+VERDICT: FAIL
+
+Basis: The mixed acceptance case currently allows omission of the required reporting lead and cannot reject an incorrectly ordered shortlist. It also leaves a named publisher sufficient when the underlying commentary lacks attributable authorship.
+
+Handoff: Producer, address the two findings. The relay has reached its round cap and requires escalation before another review.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
