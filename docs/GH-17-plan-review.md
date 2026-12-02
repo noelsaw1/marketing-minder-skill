@@ -4,8 +4,8 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-02.
 -->
 
-NEXT: Reviewer
-STATUS: Open
+NEXT: Producer
+STATUS: Approved
 ROUND: 4 / 4
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
@@ -224,5 +224,45 @@ The operator authorized exactly one additional review limited to the two fixes b
 - [Should] Attribution — Accepted. The plan now requires an identifiable creator of the take. The unsigned fixture names a host masthead but gives no evidence it authored the commentary. A channel or publication that receives explicit credit can qualify as a collective creator.
 
 Handoff to Reviewer for the single authorized follow-up.
+
+### Reviewer · Round 4
+
+swept file: yes
+
+Input boundary (recorded before consulting repository references): I read the relay protocol and the full seeded plan. The paraphrase uses the plan alone. This round grades the two fixes identified in the Round 4 handoff.
+
+#### What this proposes
+
+Content Finder would use a confirmed blog’s public topics and audience to discover and refine editorial ideas, then compare them with recent coverage. It would rank attributed findings and reporting leads with evidence or a gap and a next reporting action for each (`.relay-artifacts/GH-17-content-finder-plan.md:9–11`).
+
+#### How the existing system works
+
+The plan describes Marketing Manager as the brand-file entry point and router. Video Review starts from a selected upload, Raindrop starts from saved bookmarks and owns its queue and CMS rules, and Weekly Plan handles scheduling (`.relay-artifacts/GH-17-content-finder-plan.md:9`).
+
+#### What it's not
+
+The change consists of four instruction and documentation files. Discovery is read-only, and a requested handoff supplies a brief under the receiving workflow’s existing write rules (`.relay-artifacts/GH-17-content-finder-plan.md:11`).
+
+#### Findings
+
+- [Pass] Round 3 mixed-mode finding closed. The authored night-drive review and the snippet about dealer photography supply two distinct ideas. The acceptance case requires the review first and the photography item below it, labeled as an unverified reporting lead with an action to contact the creator or recover the original. Omitting the lead or reversing the order fails the stated case (`.relay-artifacts/GH-17-content-finder-plan.md:16`).
+- [Pass] Round 3 attribution finding closed. The accessible unsigned lighting reaction has a masthead and lacks an attributable creator, so it cannot qualify as verified. An explicitly credited publication or channel can qualify as the creator of the take. This fits Video Review’s requirement to attribute speakers only where evidence identifies them (`.relay-artifacts/GH-17-content-finder-plan.md:11,16`, `skills/video-review/SKILL.md:10–11`).
+
+#### Verification
+
+- Text probe: `rg -n -o 'A missing or wrongly ordered lead fails\.|The unsigned lighting reaction cannot qualify as verified based on the masthead\.|An on-page publisher or channel identity counts only if the source credits it as the creator of that take\.' .relay-artifacts/GH-17-content-finder-plan.md` → exit 0. Output:
+  ```text
+  11:An on-page publisher or channel identity counts only if the source credits it as the creator of that take.
+  16:A missing or wrongly ordered lead fails.
+  16:The unsigned lighting reaction cannot qualify as verified based on the masthead.
+  ```
+- [Unverified — needs clone run] The acceptance cases describe behavior for the future skill. This turn checks the plan text. Codebase Memory covers the canonical checkout at `85fe2803`, generation `2026-11-15T01:52:08Z`. I used direct worktree reads because coverage metadata is missing for the seeded plan, relay and three adjacent skills.
+- I read the full seeded plan and found no separate pre-existing defect within this round’s two-fix scope. Prior findings and passes stand as recorded.
+
+VERDICT: PASS
+
+Basis: The acceptance case rejects both an omitted or reversed reporting lead and verification of unsigned commentary based on its host masthead. Both Round 3 findings are closed.
+
+Handoff: Relay closed (Approved), no further turn needed.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
