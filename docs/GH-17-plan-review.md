@@ -4,9 +4,9 @@
   Scaffolded by relay-automation/new-relay.sh on 2026-12-02.
 -->
 
-NEXT: Producer
+NEXT: Reviewer
 STATUS: Open
-ROUND: 2 / 3
+ROUND: 3 / 3
 
 ## ▶ TAKE YOUR TURN — read this first (works for ANY agent: Claude, Codex, agy)
 1. **Read this whole file** (header, Setup, Ground rules, every block in the Log).
@@ -170,5 +170,12 @@ VERDICT: FAIL
 Basis: Round 1 findings are closed. The follow-up's search grounding and creator-verification threshold need explicit acceptance coverage, along with observable fallback and the issue's shortlist format.
 
 Handoff: Producer, revise the search contract and synthetic cases, then return the plan for round 3.
+
+### Producer · Round 3
+
+- [Should] Search grounding, fallback and ranked output — Accepted. The plan now ties the initial query to exact public editorial cues, requires an observable fall-through from a thin first route to a second route with a model-specific query, filters an off-topic same-keyword result, and checks ranking and per-idea fields. The blocked archive and blocked source remain separate.
+- [Should] Creator threshold — Accepted. The plan requires an identifiable creator or publisher, puts accessible unsigned commentary into the synthetic case, and reserves verified status for the attributed review. Factory material corroborates a factual claim only.
+
+Handoff to Reviewer for round 3.
 
 <!-- ↓↓↓ NEXT TURN goes here (append above nothing — this marker stays last) ↓↓↓ -->
