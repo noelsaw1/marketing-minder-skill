@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RLC · Marketing Minder — Readiness Dashboard Prototype</title>
+<style>
+  /*
+   * Impeccable Design Recipe (XYZ Layout Engine AS-1..AS-14) + T3 Theme Tokens
+   * - Distilled single-pass hierarchy: Timeline -> Asymmetric Hero (Gauge + 4-Surface Stack)
+   *   -> Active Surface Evidence & Aspirational Simulator -> Top-3 Next Actions.
+   * - Strict 4-size integer typography ramp (>= 12px): 44px / 18px / 14px / 12px.
+   * - AS-14 invariants: zero nested cards, border-only elevation (zero box-shadow),
+   *   zero asymmetric side stripes, zero empty decorative plates.
+   */
+  :root {
+    --t-display: 44px;
+    --t-title: 18px;
+    --t-body: 14px;
+    --t-meta: 12px;
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 20px;
+    --r: var(--radius, 12px);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    font-size: var(--t-body);
+    line-height: 1.45;
+    color: var(--foreground, #17171b);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .dash {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  /* Unboxed masthead (AS-3) */
+  .masthead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-4);
+    padding-bottom: var(--sp-3);
+    border-bottom: 1px solid var(--border, #e6e4df);
+  }
+
+  .masthead-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-2) var(--sp-3);
+  }
+
+  .brand-title {
+    margin: 0;
+    font-size: var(--t-title);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground, #17171b);
+  }
+
+  .brand-meta {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .btn-quiet {
+    appearance: none;
+    background: transparent;
+    border: 1px solid var(--border, #d8d5cf);
+    border-radius: var(--r);
+    color: var(--foreground, #17171b);
+    font-family: inherit;
+    font-size: var(--t-meta);
+    font-weight: 500;
+    padding: 5px 10px;
+    cursor: pointer;
+    line-height: 1.2;
+  }
+
+  .btn-quiet:hover {
+    background: var(--secondary, #eeeeeb);
+  }
+
+  .btn-quiet:focus-visible,
+  .track-node:focus-visible,
+  .surface-row:focus-visible,
+  .sim-btn:focus-visible {
+    outline: 2px solid var(--ring, #00608f);
+    outline-offset: 2px;
+  }
+
+  .btn-quiet[hidden] {
+    display: none;
+  }
+
+  /* Concrete staleness / simulator notice */
+  .notice-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-3);
+    padding: 10px 14px;
+    border: 1px solid var(--warning, #a0450e);
+    border-radius: var(--r);
+    background: var(--warning-surface, transparent);
+    font-size: var(--t-meta);
+    color: var(--foreground, #17171b);
+  }
+
+  .notice-bar[hidden] {
+    display: none;
+  }
+
+  /* Horizontal Snapshot / Milestone Track (sketch: ● — ● — ● — ●) */
+  .track-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+
+  .track-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+
+  .section-kicker {
+    font-size: var(--t-meta);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .track-rail {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-2);
+    padding-top: var(--sp-1);
+  }
+
+  .track-line {
+    position: absolute;
+    top: 15px;
+    left: 12.5%;
+    right: 12.5%;
+    height: 2px;
+    background: var(--border, #d8d5cf);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .track-line-fill {
+    height: 100%;
+    background: var(--primary, #11353f);
+    transition: width 180ms ease;
+  }
+
+  .track-node {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    background: transparent;
+    border: 0;
+    padding: 0 var(--sp-1);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--muted-foreground, #55534e);
+    text-align: center;
+  }
+
+  .track-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border, #d8d5cf);
+    background: var(--card, #ffffff);
+    display: grid;
+    place-items: center;
+    font-size: var(--t-meta);
+    font-weight: 700;
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .track-node.is-past .track-dot {
+    border-color: var(--primary, #11353f);
+    color: var(--foreground, #17171b);
+  }
+
+  .track-node.is-active .track-dot {
+    border-color: var(--primary, #11353f);
+    background: var(--primary, #11353f);
+    color: var(--primary-foreground, #ffffff);
+  }
+
+  .track-date {
+    font-size: var(--t-meta);
+    font-weight: 600;
+    color: var(--foreground, #17171b);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .track-stage {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .track-node.is-active .track-stage {
+    color: var(--foreground, #17171b);
+    font-weight: 600;
+  }
+
+  /* Asymmetric Hero Stage: Unboxed Overall Ring (left) + 4-Surface Stack (right) */
+  .hero-stage {
+    display: grid;
+    grid-template-columns: minmax(210px, 232px) minmax(0, 1fr);
+    gap: var(--sp-5);
+    align-items: center;
+  }
+
+  .gauge-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .gauge-svg-wrap {
+    position: relative;
+    width: 192px;
+    height: 192px;
+    display: grid;
+    place-items: center;
+  }
+
+  .gauge-svg {
+    width: 192px;
+    height: 192px;
+    transform: rotate(-90deg);
+  }
+
+  .gauge-bg {
+    fill: none;
+    stroke: var(--border, #e6e4df);
+    stroke-width: 12;
+  }
+
+  .gauge-arc {
+    fill: none;
+    stroke: var(--primary, #11353f);
+    stroke-width: 12;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 220ms ease;
+  }
+
+  .gauge-arc.tone-good  { stroke: var(--success, #1a7f4a); }
+  .gauge-arc.tone-warn  { stroke: var(--warning, #a0450e); }
+  .gauge-arc.tone-bad   { stroke: var(--destructive, #ff5349); }
+  .gauge-arc.tone-quiet { stroke: var(--muted-foreground, #6b6862); }
+
+  .gauge-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 2px;
+  }
+
+  .gauge-kicker {
+    font-size: var(--t-meta);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .gauge-value {
+    font-size: var(--t-display);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground, #17171b);
+  }
+
+  .gauge-coverage {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .health-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border, #d8d5cf);
+    font-size: var(--t-meta);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .health-chip.tone-good  { border-color: var(--success, #1a7f4a); color: var(--success, #1a7f4a); }
+  .health-chip.tone-warn  { border-color: var(--warning, #a0450e); color: var(--warning, #a0450e); }
+  .health-chip.tone-bad   { border-color: var(--destructive, #ff5349); color: var(--destructive, #ff5349); }
+  .health-chip.tone-quiet { border-color: var(--border, #d8d5cf); color: var(--muted-foreground, #55534e); }
+
+  .delta-note {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hero Right: Single-level surface selector matching sketch's A/B/Home list */
+  .surface-panel {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #e6e4df);
+    border-radius: var(--r);
+    padding: var(--sp-2);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .surface-row {
+    appearance: none;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: calc(var(--r) - 4px);
+    padding: 10px 12px;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--foreground, #17171b);
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: var(--sp-3);
+    align-items: center;
+  }
+
+  .surface-row:hover {
+    background: var(--secondary, #f7f7f5);
+  }
+
+  .surface-row.is-selected {
+    background: var(--secondary, #f7f7f5);
+    border-color: var(--primary, #11353f);
+  }
+
+  .letter-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border, #d8d5cf);
+    display: inline-grid;
+    place-items: center;
+    font-size: var(--t-meta);
+    font-weight: 700;
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .surface-row.is-selected .letter-badge {
+    border-color: var(--primary, #11353f);
+    background: var(--primary, #11353f);
+    color: var(--primary-foreground, #ffffff);
+  }
+
+  .surface-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .surface-name-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .surface-name {
+    font-size: var(--t-body);
+    font-weight: 600;
+  }
+
+  .surface-cov {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .surface-checks-inline {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .surface-score-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .surface-score {
+    font-size: var(--t-title);
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .surface-score.tone-good { color: var(--success, #1a7f4a); }
+
+  .surface-word {
+    font-size: var(--t-meta);
+    font-weight: 600;
+  }
+
+  .surface-word.tone-good  { color: var(--success, #1a7f4a); }
+  .surface-word.tone-warn  { color: var(--warning, #a0450e); }
+  .surface-word.tone-bad   { color: var(--destructive, #ff5349); }
+  .surface-word.tone-quiet { color: var(--muted-foreground, #55534e); }
+
+  /* Selected Pillar Evidence & Aspirational Simulator (single card, hairline rows inside) */
+  .ledger-card {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #e6e4df);
+    border-radius: var(--r);
+    padding: var(--sp-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  .ledger-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    padding-bottom: var(--sp-3);
+    border-bottom: 1px solid var(--border, #e6e4df);
+  }
+
+  .ledger-title {
+    margin: 0;
+    font-size: var(--t-title);
+    font-weight: 700;
+  }
+
+  .ledger-sub {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .check-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .check-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-2) var(--sp-4);
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border, #e6e4df);
+    align-items: start;
+  }
+
+  .check-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .check-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .check-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .check-label {
+    font-size: var(--t-body);
+    font-weight: 600;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--t-meta);
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border, #d8d5cf);
+    white-space: nowrap;
+  }
+
+  .status-pill.st-pass    { border-color: var(--success, #1a7f4a); color: var(--success, #1a7f4a); }
+  .status-pill.st-warn    { border-color: var(--warning, #a0450e); color: var(--warning, #a0450e); }
+  .status-pill.st-fail    { border-color: var(--destructive, #ff5349); color: var(--destructive, #ff5349); }
+  .status-pill.st-unknown { border-color: var(--border, #d8d5cf); color: var(--muted-foreground, #55534e); }
+  .status-pill.st-guess   { border-color: var(--info, #00608f); color: var(--info, #00608f); border-style: dashed; }
+  .status-pill.st-na      { border-color: var(--border, #d8d5cf); color: var(--muted-foreground, #6b6862); }
+
+  .stale-tag {
+    font-size: var(--t-meta);
+    font-weight: 600;
+    color: var(--warning, #a0450e);
+  }
+
+  .check-summary {
+    margin: 0;
+    font-size: var(--t-body);
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .check-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .mono-tag {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--t-meta);
+    color: var(--foreground, #17171b);
+  }
+
+  .sim-btn {
+    appearance: none;
+    background: transparent;
+    border: 1px solid var(--border, #d8d5cf);
+    border-radius: var(--r);
+    padding: 5px 10px;
+    font-family: inherit;
+    font-size: var(--t-meta);
+    font-weight: 500;
+    color: var(--foreground, #17171b);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .sim-btn:hover {
+    background: var(--secondary, #eeeeeb);
+  }
+
+  /* Unboxed Top-3 Next Actions & Scoring Rule Footer (AS-3) */
+  .actions-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border, #e6e4df);
+  }
+
+  .action-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .action-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px var(--sp-3);
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border, #e6e4df);
+    font-size: var(--t-body);
+  }
+
+  .action-item:last-child {
+    border-bottom: 0;
+  }
+
+  .action-skill {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+  }
+
+  .formula-foot {
+    font-size: var(--t-meta);
+    color: var(--muted-foreground, #55534e);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border, #e6e4df);
+  }
+
+  @media (max-width: 640px) {
+    .hero-stage {
+      grid-template-columns: 1fr;
+    }
+    .check-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="dash" aria-label="RLC and Marketing Minder Readiness Dashboard">
+  <header class="masthead">
+    <div class="masthead-left">
+      <h1 class="brand-title">RLC · Marketing Minder</h1>
+      <span class="brand-meta" id="businessMeta"></span>
+    </div>
+    <div>
+      <button type="button" class="btn-quiet" id="resetSimBtn" hidden>Reset what-if changes</button>
+    </div>
+  </header>
+
+  <div class="notice-bar" id="noticeBar" role="status" hidden>
+    <span id="noticeText"></span>
+    <button type="button" class="btn-quiet" id="jumpStaleBtn" hidden>Inspect stale check</button>
+  </div>
+
+  <section class="track-wrap" aria-label="Audit snapshots and milestones">
+    <div class="track-header">
+      <span class="section-kicker">Audit timeline · RankLifecycle + Marketing Minder</span>
+      <span class="brand-meta">Select snapshot or use arrow keys</span>
+    </div>
+    <div class="track-rail" id="trackRail" role="tablist" aria-label="Audit snapshots">
+      <div class="track-line" aria-hidden="true"><div class="track-line-fill" id="trackFill"></div></div>
+    </div>
+  </section>
+
+  <section class="hero-stage" aria-label="Overall readiness and marketing surfaces">
+    <div class="gauge-zone">
+      <div class="gauge-svg-wrap">
+        <svg class="gauge-svg" viewBox="0 0 192 192" role="img" id="gaugeSvg" aria-label="Overall readiness gauge">
+          <circle class="gauge-bg" cx="96" cy="96" r="80"></circle>
+          <circle class="gauge-arc" id="gaugeArc" cx="96" cy="96" r="80" stroke-dasharray="502.65" stroke-dashoffset="502.65"></circle>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-kicker">Overall</span>
+          <span class="gauge-value" id="overallValue">--</span>
+          <span class="gauge-coverage" id="overallCoverage"></span>
+        </div>
+      </div>
+      <span class="health-chip" id="healthChip"></span>
+      <div class="delta-note" id="deltaNote"></div>
+    </div>
+
+    <div class="surface-panel" id="surfacePanel" role="tablist" aria-label="Marketing surfaces"></div>
+  </section>
+
+  <section class="ledger-card" aria-label="Selected surface evidence and scoring simulator">
+    <div class="ledger-head">
+      <div>
+        <h2 class="ledger-title" id="ledgerTitle"></h2>
+        <div class="ledger-sub" id="ledgerSub"></div>
+      </div>
+      <span class="brand-meta">Aspirational simulator · test fixes live</span>
+    </div>
+    <div class="check-list" id="checkList"></div>
+  </section>
+
+  <section class="actions-section" aria-label="Prioritized next actions">
+    <span class="section-kicker">Top next actions · Verified failures and gaps first</span>
+    <ul class="action-list" id="actionList"></ul>
+    <div class="formula-foot">
+      <span>Scoring: pass 1.0 · warn 0.5 · fail 0.0 · [guess] &amp; [unknown] excluded · N/A out of denominator</span>
+      <span id="freshnessFoot"></span>
+    </div>
+  </section>
+</main>
+
+<script id="scorecard-data" type="application/json">
+{
+  "schema_version": 1,
+  "business_slug": "northwind-moto",
+  "business_name": "Northwind Moto Goods",
+  "site_url": "https://northwindmoto.example",
+  "dashboard_title": "RLC · Marketing Minder",
+  "snapshots": [
+    {
+      "date": "2026-09-14",
+      "milestone_label": "Baseline",
+      "brand_last_read": "2026-09-14",
+      "pillars": [
+        {
+          "id": "products", "letter": "A", "label": "Products",
+          "checks": [
+            {"id": "price", "label": "Price", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /collections/all]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-09-14", "summary": "All 38 catalog prices and compare-at arithmetic match storefront listings.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "titles", "label": "Titles", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-09-14", "summary": "9 product titles omit helmet fitment year or visor tint.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "descriptions", "label": "Descriptions", "status": "fail", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-09-14", "summary": "11 items still use supplier boilerplate that contradicts titles.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "variants_images", "label": "Images & Variants", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Store page image audit not yet run.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "bundles", "label": "Bundles", "status": "na", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-09-14", "summary": "No bundle SKUs planned during baseline audit.", "na_reason": "Single-SKU catalog only in Sep baseline", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "content_home", "letter": "B", "label": "Blog / Articles & Home",
+          "checks": [
+            {"id": "blog_presence", "label": "Blog & Taxonomy", "status": "na", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-09-14", "summary": "Storefront journal not launched yet.", "na_reason": "Journal launches in Nov milestone", "next_skill": "skills/content-finder/SKILL.md"},
+            {"id": "cadence_freshness", "label": "RLC Cadence", "status": "na", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-09-14", "summary": "Awaiting journal launch.", "na_reason": "Journal launches in Nov milestone", "next_skill": "skills/content-finder/SKILL.md"},
+            {"id": "drafts_backlog", "label": "Editorial Backlog", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "No Raindrop or RLC brief queue connected yet.", "next_skill": "integrations/raindrop/SKILL.md"},
+            {"id": "value_proposition", "label": "Home Value Prop", "status": "fail", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-09-14", "summary": "Hero copy describes generic riding gear without differentiating fitment.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "section_order", "label": "Home Section Order", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-09-14", "summary": "Proof, bestsellers, and fit guide follow logical buyer order.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "catalog_alignment", "label": "Catalog Alignment", "status": "warn", "weight": 1.0, "evidence_kind": "guess", "evidence_mark": "[guess]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-09-14", "summary": "Home hero likely emphasizes touring over top-selling commuter bags; owner sales data needed.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "ads", "letter": "C", "label": "Ads",
+          "checks": [
+            {"id": "google_ads", "label": "Google Ads", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/results/2026-09-01.md", "last_checked": "2026-09-14", "summary": "Branded search active; Shopping feed missing helmet fitment attributes.", "next_skill": "skills/results-review/SKILL.md"},
+            {"id": "meta_ads", "label": "Facebook / Meta Ads", "status": "fail", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/meta-core.md", "last_checked": "2026-09-14", "summary": "Budget split across 6 small ad sets; CPC exceeds order-contribution ceiling.", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "reddit_ads", "label": "Reddit Ads", "status": "na", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-09-14", "summary": "Reddit Ads not active during September baseline.", "na_reason": "Channel scheduled for Dec expansion", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "paid_attribution_results", "label": "Paid Attribution", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "No two-period paid funnel export supplied yet.", "next_skill": "skills/results-review/SKILL.md"}
+          ]
+        },
+        {
+          "id": "policies_cadence", "letter": "D", "label": "Policies & Cadence",
+          "checks": [
+            {"id": "contact_details", "label": "Contact & Legal", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /pages/contact]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-09-14", "summary": "Support email and business name match footer and legal pages.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "shipping_consistency", "label": "Shipping Claims", "status": "fail", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/shipping]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-09-14", "summary": "Banner promises free shipping at $75 while policy page states $100.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "returns_and_copy", "label": "Returns & Copy", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/refund]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-09-14", "summary": "Helmet restocking exception mentioned on FAQ but omitted from policy.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "event_readiness", "label": "Event Readiness", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "No launch event file created yet.", "next_skill": "skills/event-minder/SKILL.md"},
+            {"id": "weekly_cadence", "label": "Weekly Plan", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Weekly marketing cadence not started.", "next_skill": "skills/weekly-plan/SKILL.md"}
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-10-12",
+      "milestone_label": "Storefront",
+      "brand_last_read": "2026-10-12",
+      "pillars": [
+        {
+          "id": "products", "letter": "A", "label": "Products",
+          "checks": [
+            {"id": "price", "label": "Price", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /collections/all]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-10-12", "summary": "All 42 prices and compare-at savings verified.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "titles", "label": "Titles", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-10-12", "summary": "Fitment years and variants added across all helmet and pack titles.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "descriptions", "label": "Descriptions", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-10-12", "summary": "3 accessory descriptions still missing distinctive title terms.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "variants_images", "label": "Images & Variants", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/helm-pack]", "source_file": "brands/northwind-moto/ecommerce.md", "last_checked": "2026-10-12", "summary": "Pack listing uses clean photos but lacks on-bike scale view.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "bundles", "label": "Bundles", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-10-12", "summary": "Commuter bundle proposed ($149 vs $172 list); not yet published.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "content_home", "letter": "B", "label": "Blog / Articles & Home",
+          "checks": [
+            {"id": "blog_presence", "label": "Blog & Taxonomy", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /blogs/journal]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-10-12", "summary": "Journal live with 2 seed posts; categories not yet structured.", "next_skill": "skills/content-finder/SKILL.md"},
+            {"id": "cadence_freshness", "label": "RLC Cadence", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Too early for cadence review.", "next_skill": "skills/content-finder/SKILL.md"},
+            {"id": "drafts_backlog", "label": "Editorial Backlog", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Raindrop backlog not initialized.", "next_skill": "integrations/raindrop/SKILL.md"},
+            {"id": "value_proposition", "label": "Home Value Prop", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-10-12", "summary": "Updated hero mentions commuter fitment; subheadline still vague.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "section_order", "label": "Home Section Order", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-10-12", "summary": "Clear top-to-bottom path to bestsellers and sizing.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "catalog_alignment", "label": "Catalog Alignment", "status": "warn", "weight": 1.0, "evidence_kind": "guess", "evidence_mark": "[guess]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-10-12", "summary": "Assumes commuter packs drive revenue; waiting on Shopify order export.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "ads", "letter": "C", "label": "Ads",
+          "checks": [
+            {"id": "google_ads", "label": "Google Ads", "status": "pass", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/google-shopping.md", "last_checked": "2026-10-12", "summary": "Merchant Center feed approved with clean titles and matching landing URLs.", "next_skill": "skills/results-review/SKILL.md"},
+            {"id": "meta_ads", "label": "Facebook / Meta Ads", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/meta-core.md", "last_checked": "2026-10-12", "summary": "Consolidated to 2 ad sets; still waiting to exit learning phase.", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "reddit_ads", "label": "Reddit Ads", "status": "na", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-10-12", "summary": "Reddit Ads not yet launched in October.", "na_reason": "Channel scheduled for Dec expansion", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "paid_attribution_results", "label": "Paid Attribution", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Awaiting two complete weeks of post-launch attribution data.", "next_skill": "skills/results-review/SKILL.md"}
+          ]
+        },
+        {
+          "id": "policies_cadence", "letter": "D", "label": "Policies & Cadence",
+          "checks": [
+            {"id": "contact_details", "label": "Contact & Legal", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /pages/contact]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-10-12", "summary": "Consistent across footer, contact, and policies.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "shipping_consistency", "label": "Shipping Claims", "status": "fail", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/shipping]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-10-12", "summary": "Announcement bar ($75 free shipping) still conflicts with policy ($100).", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "returns_and_copy", "label": "Returns & Copy", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/refund]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-10-12", "summary": "30-day window aligned and zero expired copy across audited pages.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "event_readiness", "label": "Event Readiness", "status": "pass", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/events/2026-10-25-autumn-drop.md", "last_checked": "2026-10-12", "summary": "Autumn Drop checklist verified PASS prior to October launch.", "next_skill": "skills/event-minder/SKILL.md"},
+            {"id": "weekly_cadence", "label": "Weekly Plan", "status": "pass", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/weekly/2026-10-12.md", "last_checked": "2026-10-12", "summary": "Active Monday to Sunday plan on cadence.", "next_skill": "skills/weekly-plan/SKILL.md"}
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-11-09",
+      "milestone_label": "Editorial",
+      "brand_last_read": "2026-11-09",
+      "pillars": [
+        {
+          "id": "products", "letter": "A", "label": "Products",
+          "checks": [
+            {"id": "price", "label": "Price", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /collections/all]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-11-09", "summary": "All 42 catalog prices and compare-at math verified.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "titles", "label": "Titles", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-11-09", "summary": "All titles clearly name fitment and material.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "descriptions", "label": "Descriptions", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-11-09", "summary": "All 42 descriptions contain distinctive title words with no contradictions.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "variants_images", "label": "Images & Variants", "status": "warn", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/helm-pack]", "source_file": "brands/northwind-moto/ecommerce.md", "last_checked": "2026-11-09", "summary": "Scale photography still pending for 4 commuter packs.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "bundles", "label": "Bundles", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-11-09", "summary": "Commuter Kit live; winter glove pairing still in draft.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "content_home", "letter": "B", "label": "Blog / Articles & Home",
+          "checks": [
+            {"id": "blog_presence", "label": "Blog & Taxonomy", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /blogs/journal]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-11-09", "summary": "Journal structured into Fit Guides, Gear Reviews, and Commuter Notes.", "next_skill": "skills/content-finder/SKILL.md"},
+            {"id": "cadence_freshness", "label": "RLC Cadence", "status": "warn", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/blog/ideas.json", "last_checked": "2026-11-09", "summary": "3 published posts in 30 days; 2 RLC briefs awaiting owner approval.", "next_skill": "integrations/raindrop/SKILL.md"},
+            {"id": "drafts_backlog", "label": "Editorial Backlog", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Unpublished Raindrop drafts do not count as completed publication.", "next_skill": "integrations/raindrop/SKILL.md"},
+            {"id": "value_proposition", "label": "Home Value Prop", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-11-09", "summary": "Clear audience, commuter weatherproof benefit, and fitment differentiator.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "section_order", "label": "Home Section Order", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-11-09", "summary": "Bestsellers, fit guide, and social proof well ordered.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "catalog_alignment", "label": "Catalog Alignment", "status": "warn", "weight": 1.0, "evidence_kind": "guess", "evidence_mark": "[guess]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-11-09", "summary": "Inferred hero-to-bestseller match from catalog order; owner sales export still missing.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "ads", "letter": "C", "label": "Ads",
+          "checks": [
+            {"id": "google_ads", "label": "Google Ads", "status": "pass", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/google-shopping.md", "last_checked": "2026-11-09", "summary": "Branded Search and Shopping CPA within target across commuter SKUs.", "next_skill": "skills/results-review/SKILL.md"},
+            {"id": "meta_ads", "label": "Facebook / Meta Ads", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/meta-core.md", "last_checked": "2026-11-09", "summary": "CPC ceiling calibrated; prospecting ad set still below 50 weekly conversions.", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "reddit_ads", "label": "Reddit Ads", "status": "na", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-11-09", "summary": "Reddit Ads deferred until December channel rollout.", "na_reason": "Channel scheduled for Dec expansion", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "paid_attribution_results", "label": "Paid Attribution", "status": "fail", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/results/2026-09-01.md", "last_checked": "2026-09-01", "summary": "GA4 funnel missing add-to-cart event; last comparison older than 60 days.", "next_skill": "skills/results-review/SKILL.md"}
+          ]
+        },
+        {
+          "id": "policies_cadence", "letter": "D", "label": "Policies & Cadence",
+          "checks": [
+            {"id": "contact_details", "label": "Contact & Legal", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /pages/contact]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-11-09", "summary": "Verified consistent across site.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "shipping_consistency", "label": "Shipping Claims", "status": "fail", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/shipping]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-11-09", "summary": "Banner promises free shipping at $75 while policy page still says $100.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "returns_and_copy", "label": "Returns & Copy", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/refund]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-11-09", "summary": "Aligned across FAQ and policy with no expired campaign copy.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "event_readiness", "label": "Event Readiness", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "brands/northwind-moto/events/2026-12-20-winter-drop.md", "last_checked": null, "summary": "Oct 12 Autumn Drop PASS is historical only; Winter Drop technical checks are UNCHECKED.", "next_skill": "skills/event-minder/SKILL.md"},
+            {"id": "weekly_cadence", "label": "Weekly Plan", "status": "warn", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/weekly/2026-11-09.md", "last_checked": "2026-11-09", "summary": "2 carry-over actions still pending from prior week.", "next_skill": "skills/weekly-plan/SKILL.md"}
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "milestone_label": "Launch Prep",
+      "brand_last_read": "2026-12-10",
+      "pillars": [
+        {
+          "id": "products", "letter": "A", "label": "Products",
+          "checks": [
+            {"id": "price", "label": "Price", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /collections/all]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-12-10", "summary": "All 42 product prices, compare-at values, and free-shipping thresholds verified.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "titles", "label": "Titles", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-12-10", "summary": "Every SKU title states model fitment, weather rating, and capacity.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "descriptions", "label": "Descriptions", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/*]", "source_file": "brands/northwind-moto/catalog.md", "last_checked": "2026-12-10", "summary": "All 42 descriptions match their titles with zero generic template contradictions.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "variants_images", "label": "Images & Variants", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /products/helm-pack]", "source_file": "brands/northwind-moto/ecommerce.md", "last_checked": "2026-12-12", "summary": "All flagship commuter packs include on-bike scale and fitment photos across variants.", "next_skill": "recipes/ecommerce.md"},
+            {"id": "bundles", "label": "Bundles", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-12-10", "summary": "Commuter Kit bundle is live ($149); Cold-Weather Kit awaits owner pricing sign-off.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "content_home", "letter": "B", "label": "Blog / Articles & Home",
+          "checks": [
+            {"id": "blog_presence", "label": "Blog & Taxonomy", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /blogs/journal]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-12-10", "summary": "Journal active with 8 posts across 3 clean reader categories.", "next_skill": "skills/content-finder/SKILL.md"},
+            {"id": "cadence_freshness", "label": "RLC Cadence", "status": "warn", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/blog/ideas.json", "last_checked": "2026-12-12", "summary": "2 of 4 December RLC topics published; 2 briefs still awaiting human approval.", "next_skill": "integrations/raindrop/SKILL.md"},
+            {"id": "drafts_backlog", "label": "Editorial Backlog", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "3 unpublished Shopify drafts exist; drafts never count as verified readiness.", "next_skill": "integrations/raindrop/SKILL.md"},
+            {"id": "value_proposition", "label": "Home Value Prop", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-12-10", "summary": "Clear commuter-rider promise that cannot be copied by a generic competitor.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "section_order", "label": "Home Section Order", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /]", "source_file": "brands/northwind-moto/market-fit.md", "last_checked": "2026-12-10", "summary": "Lead product line, fitment guide, and policies follow clean buyer order.", "next_skill": "skills/market-fit/SKILL.md"},
+            {"id": "catalog_alignment", "label": "Catalog Alignment", "status": "warn", "weight": 1.0, "evidence_kind": "guess", "evidence_mark": "[guess]", "source_file": "brands/northwind-moto/brand.md", "last_checked": "2026-12-10", "summary": "Advisory only: home hero emphasizes commuter packs based on nav order; owner top-seller export not yet supplied.", "next_skill": "skills/market-fit/SKILL.md"}
+          ]
+        },
+        {
+          "id": "ads", "letter": "C", "label": "Ads",
+          "checks": [
+            {"id": "google_ads", "label": "Google Ads", "status": "pass", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/google-shopping.md", "last_checked": "2026-12-12", "summary": "Branded Search and Shopping feed synced cleanly; CPA stays within order-contribution limit.", "next_skill": "skills/results-review/SKILL.md"},
+            {"id": "meta_ads", "label": "Facebook / Meta Ads", "status": "warn", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/paid-social/meta-core.md", "last_checked": "2026-12-12", "summary": "Affordable CPC ceiling calibrated ($1.15); 2 overlapping prospecting ad sets still splitting learning budget.", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "reddit_ads", "label": "Reddit Ads", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "", "last_checked": null, "summary": "Target commuter subreddits shortlisted; Reddit Pixel verification and native creative test not yet audited.", "next_skill": "skills/paid-social-cost-calibration/SKILL.md"},
+            {"id": "paid_attribution_results", "label": "Paid Attribution", "status": "fail", "weight": 1.0, "evidence_kind": "owner", "evidence_mark": "[owner]", "source_file": "brands/northwind-moto/results/2026-09-01.md", "last_checked": "2026-09-01", "summary": "Cross-channel Google/Meta/Reddit UTM & two-period funnel review is 105 days old; add-to-cart tracking unverified.", "next_skill": "skills/results-review/SKILL.md"}
+          ]
+        },
+        {
+          "id": "policies_cadence", "letter": "D", "label": "Policies & Cadence",
+          "checks": [
+            {"id": "contact_details", "label": "Contact & Legal", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /pages/contact]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-12-10", "summary": "Support email, address, and business name agree across every policy and footer.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "shipping_consistency", "label": "Shipping Claims", "status": "fail", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/shipping]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-12-10", "summary": "Announcement bar advertises free shipping at $75 while shipping policy still states $100.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "returns_and_copy", "label": "Returns & Copy", "status": "pass", "weight": 1.0, "evidence_kind": "site", "evidence_mark": "[site: /policies/refund]", "source_file": "brands/northwind-moto/consistency-check.md", "last_checked": "2026-12-10", "summary": "30-day window aligned across FAQ/policies with zero expired campaign dates.", "next_skill": "skills/marketing-manager/SKILL.md"},
+            {"id": "event_readiness", "label": "Event Readiness", "status": "unknown", "weight": 1.0, "evidence_kind": "unknown", "evidence_mark": "[unknown]", "source_file": "brands/northwind-moto/events/2026-12-20-winter-drop.md", "last_checked": null, "summary": "Prior Oct 12 PASS is historical only; Winter Drop GA4 & canonical checks remain UNCHECKED.", "next_skill": "skills/event-minder/SKILL.md"},
+            {"id": "weekly_cadence", "label": "Weekly Plan", "status": "pass", "weight": 1.0, "evidence_kind": "workspace", "evidence_mark": "[workspace]", "source_file": "brands/northwind-moto/weekly/2026-12-14.md", "last_checked": "2026-12-14", "summary": "Current Monday to Sunday plan active with concrete daily done-checks.", "next_skill": "skills/weekly-plan/SKILL.md"}
+          ]
+        }
+      ]
+    }
+  ]
+}
+</script>
+
+<script>
+(function () {
+  "use strict";
+
+  const rawData = JSON.parse(document.getElementById("scorecard-data").textContent);
+  const CREDIT = { pass: 1.0, warn: 0.5, fail: 0.0 };
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 80;
+  const STALE_DAYS = 90;
+
+  let activeSnapIdx = rawData.snapshots.length - 1;
+  let activePillarId = "products";
+  let simOverrides = Object.create(null);
+
+  function parseDateUtc(iso) {
+    if (!iso) return null;
+    const parts = iso.split("-").map(Number);
+    if (parts.length !== 3) return null;
+    return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  }
+
+  function daysBetween(olderIso, newerIso) {
+    const a = parseDateUtc(olderIso);
+    const b = parseDateUtc(newerIso);
+    if (a === null || b === null) return null;
+    return Math.floor((b - a) / 86400000);
+  }
+
+  function effectiveCheck(snap, pillarId, check) {
+    const key = snap.date + "::" + pillarId + "::" + check.id;
+    const ov = simOverrides[key];
+    return ov ? Object.assign({}, check, ov) : check;
+  }
+
+  function isVerifiedCheck(check) {
+    if (check.status === "na" || check.status === "unknown") return false;
+    if (check.evidence_kind === "guess" || check.evidence_kind === "unknown") return false;
+    return Object.prototype.hasOwnProperty.call(CREDIT, check.status);
+  }
+
+  function computePillar(snap, pillar) {
+    let weightedSum = 0;
+    let weightTotal = 0;
+    let verifiedCount = 0;
+    let applicableCount = 0;
+    let worst = "none";
+    let guessCount = 0;
+    const staleItems = [];
+
+    const checks = pillar.checks.map(function (c) {
+      const ec = effectiveCheck(snap, pillar.id, c);
+      const age = ec.last_checked ? daysBetween(ec.last_checked, snap.date) : null;
+      const isStale = age !== null && age > STALE_DAYS;
+      if (isStale) staleItems.push({ pillarId: pillar.id, pillarLabel: pillar.label, checkLabel: ec.label, ageDays: age });
+
+      if (ec.status !== "na") applicableCount += 1;
+      if (ec.evidence_kind === "guess" && ec.status !== "na") guessCount += 1;
+      if (isVerifiedCheck(ec)) {
+        verifiedCount += 1;
+        weightedSum += CREDIT[ec.status] * ec.weight;
+        weightTotal += ec.weight;
+        if (ec.status === "fail") worst = "fail";
+        else if (ec.status === "warn" && worst !== "fail") worst = "warn";
+        else if (ec.status === "pass" && worst === "none") worst = "pass";
+      }
+      return { check: ec, verified: isVerifiedCheck(ec), stale: isStale, ageDays: age };
+    });
+
+    const subScore = weightTotal > 0 ? Math.round((weightedSum / weightTotal) * 100) : null;
+    return {
+      id: pillar.id,
+      letter: pillar.letter,
+      label: pillar.label,
+      checks: checks,
+      subScore: subScore,
+      weightedSum: weightedSum,
+      weightTotal: weightTotal,
+      verifiedCount: verifiedCount,
+      applicableCount: applicableCount,
+      worst: worst,
+      guessCount: guessCount,
+      staleItems: staleItems
+    };
+  }
+
+  function healthFromWorst(worst) {
+    if (worst === "fail") return { word: "Off track", tone: "bad", rank: 1 };
+    if (worst === "warn") return { word: "Needs attention", tone: "warn", rank: 2 };
+    if (worst === "pass") return { word: "On track", tone: "good", rank: 3 };
+    return { word: "No data yet", tone: "quiet", rank: 0 };
+  }
+
+  function pillarHealth(pillar) {
+    if (pillar.worst === "none") return { word: "No data yet", tone: "quiet", rank: 0 };
+    if (pillar.worst === "fail") return { word: "Off track", tone: "bad", rank: 1 };
+    if (pillar.worst === "pass" || (pillar.subScore !== null && pillar.subScore >= 90)) {
+      return { word: "Good", tone: "good", rank: 3 };
+    }
+    return { word: "Needs attention", tone: "warn", rank: 2 };
+  }
+
+  function computeSnapshot(snap) {
+    let weightedSum = 0;
+    let weightTotal = 0;
+    let verifiedCount = 0;
+    let applicableCount = 0;
+    let worst = "none";
+    const staleItems = [];
+    const basisParts = [];
+
+    const pillars = snap.pillars.map(function (p) {
+      const cp = computePillar(snap, p);
+      weightedSum += cp.weightedSum;
+      weightTotal += cp.weightTotal;
+      verifiedCount += cp.verifiedCount;
+      applicableCount += cp.applicableCount;
+      cp.staleItems.forEach(function (s) { staleItems.push(s); });
+      if (cp.worst === "fail") worst = "fail";
+      else if (cp.worst === "warn" && worst !== "fail") worst = "warn";
+      else if (cp.worst === "pass" && worst === "none") worst = "pass";
+      cp.checks.forEach(function (item) {
+        if (item.verified) basisParts.push(p.id + ":" + item.check.id + ":" + item.check.weight);
+      });
+      return cp;
+    });
+
+    const overallScore = weightTotal > 0 ? Math.round((weightedSum / weightTotal) * 100) : null;
+    const brandAge = daysBetween(snap.brand_last_read, snap.date);
+    return {
+      date: snap.date,
+      milestone_label: snap.milestone_label,
+      brand_last_read: snap.brand_last_read,
+      brandStale: brandAge !== null && brandAge > STALE_DAYS,
+      pillars: pillars,
+      overallScore: overallScore,
+      verifiedCount: verifiedCount,
+      applicableCount: applicableCount,
+      health: healthFromWorst(worst),
+      staleItems: staleItems,
+      basisKey: basisParts.join("|")
+    };
+  }
+
+  function statusVisual(item) {
+    const c = item.check;
+    if (c.status === "na") return { icon: "—", text: "N/A", cls: "st-na" };
+    if (c.evidence_kind === "guess") return { icon: "~", text: "Advisory", cls: "st-guess" };
+    if (c.status === "unknown" || c.evidence_kind === "unknown") return { icon: "?", text: "Unknown", cls: "st-unknown" };
+    if (c.status === "pass") return { icon: "✓", text: "Pass", cls: "st-pass" };
+    if (c.status === "warn") return { icon: "!", text: "Warn", cls: "st-warn" };
+    return { icon: "✕", text: "Fail", cls: "st-fail" };
+  }
+
+  function clearNode(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function cycleSimulation(snap, pillarId, origCheck, currentCheck) {
+    const key = snap.date + "::" + pillarId + "::" + origCheck.id;
+    let next;
+    if (currentCheck.evidence_kind === "guess") {
+      next = {
+        status: "pass",
+        evidence_kind: "owner",
+        evidence_mark: "[owner · simulated]",
+        last_checked: snap.date,
+        summary: "Simulated: owner confirmed alignment with top-seller export."
+      };
+    } else if (currentCheck.status === "unknown") {
+      next = {
+        status: "pass",
+        evidence_kind: "site",
+        evidence_mark: "[site · simulated]",
+        last_checked: snap.date,
+        summary: "Simulated: fresh verification completed and observed PASS."
+      };
+    } else if (currentCheck.status === "fail" || currentCheck.status === "warn") {
+      next = {
+        status: "pass",
+        evidence_kind: currentCheck.evidence_kind,
+        evidence_mark: currentCheck.evidence_mark + " · sim",
+        last_checked: snap.date
+      };
+    } else if (currentCheck.status === "pass") {
+      next = {
+        status: "warn",
+        evidence_kind: currentCheck.evidence_kind,
+        evidence_mark: currentCheck.evidence_mark + " · sim",
+        last_checked: snap.date
+      };
+    } else {
+      delete simOverrides[key];
+      render();
+      return;
+    }
+    simOverrides[key] = next;
+    render();
+  }
+
+  function render() {
+    const computedSnaps = rawData.snapshots.map(computeSnapshot);
+    const snap = rawData.snapshots[activeSnapIdx];
+    const cur = computedSnaps[activeSnapIdx];
+    const prev = activeSnapIdx > 0 ? computedSnaps[activeSnapIdx - 1] : null;
+    const hasOverrides = Object.keys(simOverrides).length > 0;
+
+    document.getElementById("businessMeta").textContent =
+      rawData.business_name + " · " + rawData.site_url.replace(/^https?:\/\//, "") + " · Snapshot " + cur.date;
+    document.getElementById("resetSimBtn").hidden = !hasOverrides;
+
+    // Concrete notice banner
+    const notices = [];
+    if (hasOverrides) notices.push("What-if simulation active · local preview only");
+    if (cur.brandStale) notices.push("Brand file last read " + cur.brand_last_read + " (>90d)");
+    if (cur.staleItems.length > 0) {
+      const firstStale = cur.staleItems[0];
+      notices.push("Stale (>90d): " + firstStale.pillarLabel + " · " + firstStale.checkLabel + " (" + firstStale.ageDays + "d)");
+    }
+    const noticeBar = document.getElementById("noticeBar");
+    const jumpBtn = document.getElementById("jumpStaleBtn");
+    if (notices.length > 0) {
+      noticeBar.hidden = false;
+      document.getElementById("noticeText").textContent = notices.join(" · ");
+      if (cur.staleItems.length > 0 && cur.staleItems[0].pillarId !== activePillarId) {
+        jumpBtn.hidden = false;
+        jumpBtn.onclick = function () {
+          activePillarId = cur.staleItems[0].pillarId;
+          render();
+        };
+      } else {
+        jumpBtn.hidden = true;
+      }
+    } else {
+      noticeBar.hidden = true;
+    }
+
+    // Horizontal Snapshot / Milestone Track
+    const rail = document.getElementById("trackRail");
+    rail.querySelectorAll(".track-node").forEach(function (n) { n.remove(); });
+    const fillPct = computedSnaps.length > 1 ? (activeSnapIdx / (computedSnaps.length - 1)) * 100 : 100;
+    document.getElementById("trackFill").style.width = fillPct + "%";
+
+    computedSnaps.forEach(function (cs, idx) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "track-node" + (idx === activeSnapIdx ? " is-active" : (idx < activeSnapIdx ? " is-past" : ""));
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", idx === activeSnapIdx ? "true" : "false");
+      btn.setAttribute("tabindex", idx === activeSnapIdx ? "0" : "-1");
+
+      const dot = document.createElement("span");
+      dot.className = "track-dot";
+      dot.textContent = idx === activeSnapIdx ? "●" : (idx + 1);
+
+      const dateEl = document.createElement("span");
+      dateEl.className = "track-date";
+      dateEl.textContent = cs.date.slice(5) + " · " + (cs.overallScore === null ? "—" : cs.overallScore + "%");
+
+      const stageEl = document.createElement("span");
+      stageEl.className = "track-stage";
+      stageEl.textContent = cs.milestone_label;
+
+      btn.appendChild(dot);
+      btn.appendChild(dateEl);
+      btn.appendChild(stageEl);
+      btn.addEventListener("click", function () {
+        activeSnapIdx = idx;
+        render();
+      });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" && idx < computedSnaps.length - 1) {
+          activeSnapIdx = idx + 1;
+          render();
+          rail.querySelectorAll(".track-node")[activeSnapIdx].focus();
+        } else if (e.key === "ArrowLeft" && idx > 0) {
+          activeSnapIdx = idx - 1;
+          render();
+          rail.querySelectorAll(".track-node")[activeSnapIdx].focus();
+        }
+      });
+      rail.appendChild(btn);
+    });
+
+    // Overall Gauge Ring
+    const arc = document.getElementById("gaugeArc");
+    const pct = cur.overallScore === null ? 0 : cur.overallScore;
+    arc.setAttribute("stroke-dasharray", RING_CIRCUMFERENCE.toFixed(2));
+    arc.setAttribute("stroke-dashoffset", (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(2));
+    arc.setAttribute("class", "gauge-arc tone-" + cur.health.tone);
+
+    document.getElementById("overallValue").textContent = cur.overallScore === null ? "—" : cur.overallScore + "%";
+    document.getElementById("overallCoverage").textContent =
+      cur.applicableCount > 0 ? (cur.verifiedCount + " of " + cur.applicableCount + " verified") : "— verified";
+    document.getElementById("gaugeSvg").setAttribute(
+      "aria-label",
+      "Overall readiness " + (cur.overallScore === null ? "no data yet" : cur.overallScore + " percent") + ", " + cur.health.word
+    );
+
+    const healthChip = document.getElementById("healthChip");
+    healthChip.className = "health-chip tone-" + cur.health.tone;
+    let dirGlyph = "•";
+    if (prev && prev.health.rank > 0 && cur.health.rank > 0) {
+      if (cur.health.rank > prev.health.rank) dirGlyph = "↑";
+      else if (cur.health.rank < prev.health.rank) dirGlyph = "↓";
+    }
+    healthChip.textContent = dirGlyph + " " + cur.health.word;
+
+    const deltaEl = document.getElementById("deltaNote");
+    if (!prev) {
+      deltaEl.textContent = "Baseline snapshot · first stored reading";
+    } else {
+      const scoreDiff = (cur.overallScore !== null && prev.overallScore !== null) ? (cur.overallScore - prev.overallScore) : null;
+      const covDiff = cur.verifiedCount - prev.verifiedCount;
+      const scoreStr = scoreDiff === null ? "—" : ((scoreDiff >= 0 ? "+" : "") + scoreDiff + " pts");
+      const covStr = (covDiff >= 0 ? "+" : "") + covDiff + " verified";
+      const basisChanged = cur.basisKey !== prev.basisKey;
+      deltaEl.textContent = "vs " + prev.date.slice(5) + ": " + scoreStr + " · " + covStr + (basisChanged ? " (basis changed)" : "");
+    }
+
+    // Hero Right: 4-Surface Overview Stack (single level, inline checkmarks)
+    const panel = document.getElementById("surfacePanel");
+    clearNode(panel);
+    cur.pillars.forEach(function (p) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "surface-row" + (p.id === activePillarId ? " is-selected" : "");
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", p.id === activePillarId ? "true" : "false");
+
+      const badge = document.createElement("span");
+      badge.className = "letter-badge";
+      badge.textContent = p.letter;
+
+      const main = document.createElement("span");
+      main.className = "surface-main";
+
+      const nameLine = document.createElement("span");
+      nameLine.className = "surface-name-line";
+      const name = document.createElement("span");
+      name.className = "surface-name";
+      name.textContent = p.label;
+      const cov = document.createElement("span");
+      cov.className = "surface-cov";
+      cov.textContent = (p.applicableCount > 0 ? p.verifiedCount + "/" + p.applicableCount + " verified" : "N/A");
+      nameLine.appendChild(name);
+      nameLine.appendChild(cov);
+
+      const inlineChecks = document.createElement("span");
+      inlineChecks.className = "surface-checks-inline";
+      inlineChecks.textContent = p.checks.map(function (item) {
+        const vis = statusVisual(item);
+        return item.check.label + " " + vis.icon;
+      }).join("  ·  ");
+
+      main.appendChild(nameLine);
+      main.appendChild(inlineChecks);
+
+      const scoreCol = document.createElement("span");
+      scoreCol.className = "surface-score-col";
+      const h = pillarHealth(p);
+      const score = document.createElement("span");
+      score.className = "surface-score" + (h.tone === "good" ? " tone-good" : "");
+      score.textContent = p.subScore === null ? "—" : p.subScore + "%";
+      const word = document.createElement("span");
+      word.className = "surface-word tone-" + h.tone;
+      word.textContent = h.word;
+      scoreCol.appendChild(score);
+      scoreCol.appendChild(word);
+
+      btn.appendChild(badge);
+      btn.appendChild(main);
+      btn.appendChild(scoreCol);
+      btn.addEventListener("click", function () {
+        activePillarId = p.id;
+        render();
+      });
+      panel.appendChild(btn);
+    });
+
+    // Selected Pillar Full Evidence Ledger + Simulator
+    let activePillar = cur.pillars.find(function (p) { return p.id === activePillarId; }) || cur.pillars[0];
+    activePillarId = activePillar.id;
+    const rawPillar = snap.pillars.find(function (p) { return p.id === activePillarId; });
+    const pHealth = pillarHealth(activePillar);
+
+    document.getElementById("ledgerTitle").textContent = activePillar.letter + ". " + activePillar.label + " evidence";
+    document.getElementById("ledgerSub").textContent =
+      "Sub " + (activePillar.subScore === null ? "—" : activePillar.subScore + "%") +
+      " · " + (activePillar.applicableCount > 0 ? activePillar.verifiedCount + " of " + activePillar.applicableCount + " verified" : "No applicable checks") +
+      " · " + pHealth.word +
+      (activePillar.guessCount > 0 ? " · " + activePillar.guessCount + " advisory guess excluded" : "");
+
+    const checkList = document.getElementById("checkList");
+    clearNode(checkList);
+    activePillar.checks.forEach(function (item, idx) {
+      const c = item.check;
+      const orig = rawPillar.checks[idx];
+      const vis = statusVisual(item);
+
+      const row = document.createElement("div");
+      row.className = "check-row";
+
+      const main = document.createElement("div");
+      main.className = "check-main";
+
+      const titleLine = document.createElement("div");
+      titleLine.className = "check-title-line";
+      const lbl = document.createElement("span");
+      lbl.className = "check-label";
+      lbl.textContent = c.label;
+      const pill = document.createElement("span");
+      pill.className = "status-pill " + vis.cls;
+      pill.textContent = vis.icon + " " + vis.text;
+      titleLine.appendChild(lbl);
+      titleLine.appendChild(pill);
+      if (item.stale) {
+        const st = document.createElement("span");
+        st.className = "stale-tag";
+        st.textContent = "STALE (" + item.ageDays + "d)";
+        titleLine.appendChild(st);
+      }
+
+      const sum = document.createElement("p");
+      sum.className = "check-summary";
+      sum.textContent = c.status === "na" && c.na_reason ? (c.summary + " Reason: " + c.na_reason + ".") : c.summary;
+
+      const meta = document.createElement("div");
+      meta.className = "check-meta";
+
+      const markSpan = document.createElement("span");
+      markSpan.className = "mono-tag";
+      markSpan.textContent = c.evidence_mark + (item.verified ? "" : (c.status === "na" ? " · excluded" : " · excluded from score"));
+      meta.appendChild(markSpan);
+
+      if (c.source_file) {
+        const src = document.createElement("span");
+        src.textContent = c.source_file;
+        meta.appendChild(src);
+      }
+      if (c.last_checked) {
+        const dt = document.createElement("span");
+        dt.textContent = "Checked " + c.last_checked;
+        meta.appendChild(dt);
+      }
+      if (c.next_skill) {
+        const sk = document.createElement("span");
+        sk.textContent = "Skill: " + c.next_skill;
+        meta.appendChild(sk);
+      }
+
+      main.appendChild(titleLine);
+      main.appendChild(sum);
+      main.appendChild(meta);
+
+      const ctrl = document.createElement("div");
+      if (c.status !== "na") {
+        const simBtn = document.createElement("button");
+        simBtn.type = "button";
+        simBtn.className = "sim-btn";
+        if (c.evidence_kind === "guess") simBtn.textContent = "Verify guess";
+        else if (c.status === "unknown") simBtn.textContent = "Mark verified";
+        else if (c.status === "pass") simBtn.textContent = "Test warn";
+        else simBtn.textContent = "Simulate pass";
+        simBtn.addEventListener("click", function () {
+          cycleSimulation(snap, activePillar.id, orig, c);
+        });
+        ctrl.appendChild(simBtn);
+      }
+
+      row.appendChild(main);
+      row.appendChild(ctrl);
+      checkList.appendChild(row);
+    });
+
+    // Top-3 Next Actions
+    const candidates = [];
+    cur.pillars.forEach(function (p) {
+      p.checks.forEach(function (item) {
+        const c = item.check;
+        if (c.status === "na") return;
+        let prio = 99;
+        let tag = "";
+        if (item.verified && c.status === "fail") { prio = 1; tag = "Verified failure"; }
+        else if (item.verified && c.status === "warn") { prio = 2; tag = "Verified warning"; }
+        else if (c.evidence_kind === "unknown" || c.status === "unknown") { prio = 3; tag = "Unverified gap"; }
+        else if (c.evidence_kind === "guess") { prio = 4; tag = "Advisory guess"; }
+        if (prio < 99) candidates.push({ prio: prio, tag: tag, pillar: p.label, check: c });
+      });
+    });
+    candidates.sort(function (a, b) { return a.prio - b.prio; });
+
+    const actionList = document.getElementById("actionList");
+    clearNode(actionList);
+    const topThree = candidates.slice(0, 3);
+    if (topThree.length === 0) {
+      const li = document.createElement("li");
+      li.className = "action-item";
+      li.textContent = "All applicable checks are verified PASS in this snapshot.";
+      actionList.appendChild(li);
+    } else {
+      topThree.forEach(function (entry, i) {
+        const li = document.createElement("li");
+        li.className = "action-item";
+        const left = document.createElement("span");
+        left.textContent = (i + 1) + ". [" + entry.tag + "] " + entry.pillar + " · " + entry.check.label + ": " + entry.check.summary;
+        const right = document.createElement("span");
+        right.className = "action-skill";
+        right.textContent = entry.check.next_skill;
+        li.appendChild(left);
+        li.appendChild(right);
+        actionList.appendChild(li);
+      });
+    }
+
+    document.getElementById("freshnessFoot").textContent = "Brand file last read: " + cur.brand_last_read;
+  }
+
+  document.getElementById("resetSimBtn").addEventListener("click", function () {
+    simOverrides = Object.create(null);
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
