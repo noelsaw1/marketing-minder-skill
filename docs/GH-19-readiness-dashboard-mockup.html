@@ -49,7 +49,7 @@
 
   .dash {
     width: 100%;
-    max-width: 860px;
+    max-width: 1440px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
@@ -907,6 +907,63 @@
   .formula-note {
     font-size: var(--t-meta);
     color: var(--muted-foreground, #55534e);
+  }
+
+  @media (min-width: 760px) {
+    .domain-card.is-wide {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--sp-4);
+    }
+    .domain-card.is-wide .domain-card-top {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--sp-1);
+    }
+    .domain-card.is-wide .domain-ring-stage {
+      padding: 0;
+    }
+    .domain-card.is-wide .domain-card-foot {
+      border-top: 0;
+      padding-top: 0;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: var(--sp-2) var(--sp-3);
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .needle-sub {
+      max-width: 78ch;
+    }
+    .overview-band {
+      gap: var(--sp-5) 36px;
+    }
+    .check-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 var(--sp-5);
+    }
+    .check-row:nth-last-child(2):nth-child(odd) {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+  }
+
+  @media (min-width: 1180px) {
+    .dash {
+      padding: 24px 32px 48px;
+      gap: var(--sp-5);
+    }
+    .domain-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--sp-4);
+    }
+    .domain-card {
+      justify-content: space-between;
+      padding: var(--sp-4);
+    }
   }
 
   @media (max-width: 640px) {
