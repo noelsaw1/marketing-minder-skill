@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Paid Search Funnel Check to reconcile Google Ads conversion actions, Shopify session funnels, and GA4 ecommerce events, including marketing-channel breakdowns and test-traffic exclusions.
+
 - Added Content Finder to refine commentary and reaction matches through public search and rank editorial ideas for a brand’s blog.
 - Added the video review skill for exact-upload evidence, attributed summaries and original brand-voiced blog drafts, with verified storefront links when relevant.
 - Added the Raindrop.io ideation to blog draft workflow (`integrations/raindrop/`, `scripts/raindrop_ideas.py`, `publishers/shopify.py`, `publishers/wordpress.py`) with private gitignored backlogs, ID-first deduplication, destination-specific "Why this matters" notes, hash-bound human review gates, and dual-gated draft-only Shopify and WordPress publishing.
