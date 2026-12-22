@@ -19,8 +19,12 @@ The agent drafts and advises. You post, publish and change your own site. Everyt
 | SaaS solopreneur recipe | Growth playbook across Product Hunt, Reddit, X, TikTok, LinkedIn and Instagram. | Planned |
 | [E-commerce recipe](recipes/ecommerce.md) | Reviews Shopify or WooCommerce store pages, checkout, offers and small-store channels, including print-on-demand. | Available |
 | [Results review](skills/results-review/SKILL.md) | Compares two periods of site, social and store results from CSV or a read-only connector and proposes next steps. | Available |
+| [Paid Search Funnel Check](skills/paid-search-funnel-check/SKILL.md) | Traces Google Ads clicks through Shopify landing, cart and checkout sessions and GA4 purchase attribution. | Available |
 | [Weekly plan](skills/weekly-plan/SKILL.md) | Drafts a Monday–Sunday action plan, carries unfinished work forward and builds toward upcoming events. | Available |
 | [Content drafts](skills/content-drafts/SKILL.md) | Drafts X, LinkedIn and Instagram posts from the brand file and active event files, and queues them for approval. | Available |
+| [Content Finder](skills/content-finder/SKILL.md) | Uses a brand's published blog to find relevant commentary, reviews, and reactions and rank original story ideas. | Available |
+| [Video review](skills/video-review/SKILL.md) | Reviews an exact video or its captions and turns supported findings into an original draft in your brand's voice. | Available |
+| [Raindrop blog drafts](integrations/raindrop/SKILL.md) | Pulls Raindrop.io bookmarks and highlights into a private backlog, drafts site-specific "Why this matters" notes and blog drafts, and pushes unpublished drafts to Shopify or WordPress. | Available |
 
 ## Start with the brand file
 

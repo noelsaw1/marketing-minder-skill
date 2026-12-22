@@ -128,6 +128,9 @@ Name the module that fits the request, and say plainly when it does not exist ye
 - Comparing site, social and store results and proposing next steps: `skills/results-review/SKILL.md`.
 - A recurring Monday–Sunday marketing plan: `skills/weekly-plan/SKILL.md`.
 - A batch of X, LinkedIn and Instagram drafts, with reusable routine prompts: `skills/content-drafts/SKILL.md`.
+- Finding relevant commentary, reviews, and reactions and brainstorming the next stories for a brand's existing blog: `skills/content-finder/SKILL.md`.
+- Reviewing a supplied video or turning it into a draft article in the brand's voice: `skills/video-review/SKILL.md`.
+- Turning Raindrop.io bookmarks into brand-grounded blog drafts for Shopify or WordPress: `integrations/raindrop/SKILL.md`.
 
 ## Hand off to LinkedIn Amplifier
 
