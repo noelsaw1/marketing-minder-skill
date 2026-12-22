@@ -21,6 +21,7 @@ The agent drafts and advises. You post, publish and change your own site. Everyt
 | [Results review](skills/results-review/SKILL.md) | Compares two periods of site, social and store results from CSV or a read-only connector and proposes next steps. | Available |
 | [Paid Search Funnel Check](skills/paid-search-funnel-check/SKILL.md) | Traces Google Ads clicks through Shopify landing, cart and checkout sessions and GA4 purchase attribution. | Available |
 | [Weekly plan](skills/weekly-plan/SKILL.md) | Drafts a Monday–Sunday action plan, carries unfinished work forward and builds toward upcoming events. | Available |
+| [Content drafts](skills/content-drafts/SKILL.md) | Drafts X, LinkedIn and Instagram posts from the brand file and active event files, and queues them for approval. | Available |
 | [Content Finder](skills/content-finder/SKILL.md) | Uses a brand's published blog to find relevant commentary, reviews, and reactions and rank original story ideas. | Available |
 | [Video review](skills/video-review/SKILL.md) | Reviews an exact video or its captions and turns supported findings into an original draft in your brand's voice. | Available |
 | [Raindrop blog drafts](integrations/raindrop/SKILL.md) | Pulls Raindrop.io bookmarks and highlights into a private backlog, drafts site-specific "Why this matters" notes and blog drafts, and pushes unpublished drafts to Shopify or WordPress. | Available |
@@ -106,6 +107,20 @@ python3 scripts/browser_queue.py next-batch --account your-profile-slug \
 Both commands return JSON. Status separates inventory rows awaiting inspection from profiles marked inspected or inaccessible in the checkpoint. Inventory rows can come from an export or browser observation. The CSV has no source column. The queue also includes pending URLs from the checkpoint.
 
 Pass repeatable `--priority-url` flags in preference order for people with evidence of topic fit, such as a relevant role in the original export or a post you've already seen. The CLI fills the rest of the batch in permalink order. It defaults to 30 actions per run and reserves four per profile. Set the cost for your workflow and pass actions already used in the current run. Continue enforcing the actual action cap while browsing. A saved blocker yields an empty batch until resolved.
+
+## Content drafts
+
+The [content-drafts skill](skills/content-drafts/SKILL.md) turns the brand file, and any Event Minder files under `brands/<business>/events/`, into a week of X, LinkedIn and Instagram drafts. A routine can run that draft on a schedule. You approve and publish. The queue is files you can open, not a setup that lives only inside one bot account.
+
+The skill, platform rules and routine prompts are in [`skills/content-drafts/`](skills/content-drafts/README.md). `scripts/content_queue.py` reads the brand file, schedules from the target date written inside each event file, checks platform limits, and exports a Buffer CSV, a Postiz draft file, and an X drafts file. The queue lands in gitignored `brands/<business>/content/`.
+
+```sh
+python3 scripts/content_queue.py calendar --business example --week 2026-11-16 --timezone America/Los_Angeles
+python3 scripts/content_queue.py validate --business example
+python3 scripts/content_queue.py export --business example --format all
+```
+
+Install steps, the Monday and weekday schedules, and the optional Postiz draft command are in the [shared setup notes](skills/content-drafts/README.md) and [Grok Bot setup](integrations/grok-bot/README.md). The planned SaaS solopreneur recipe still covers Product Hunt, Reddit and TikTok. This module is the draft queue for X, LinkedIn and Instagram.
 
 ## Your data and backups
 

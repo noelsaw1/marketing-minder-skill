@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a portable content drafts workflow under `skills/content-drafts/`, with Grok Bot setup in `integrations/grok-bot/`: a skill, X/LinkedIn/Instagram guides, copy-paste routine prompts, and `scripts/content_queue.py`. The script builds a private queue from the brand file and per-event files, schedules from the in-file event date, validates platform limits, and exports Buffer, Postiz and X draft files. Contacting Postiz is off unless you opt in, and that command creates drafts only.
+
 - Added Paid Search Funnel Check to reconcile Google Ads conversion actions, Shopify session funnels, and GA4 ecommerce events, including marketing-channel breakdowns and test-traffic exclusions.
 
 - Added Content Finder to refine commentary and reaction matches through public search and rank editorial ideas for a brand’s blog.
